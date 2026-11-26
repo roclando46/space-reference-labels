@@ -1,0 +1,276 @@
+"""SQLite storage for sites, buildings, label records, print jobs and settings.
+
+One database file is shared by everyone who uses the web app. A label's print
+count comes from the print records of jobs that were not undone.
+"""
+import datetime as dt
+import json
+import re
+import sqlite3
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sites (code TEXT PRIMARY KEY, name TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS buildings (
+    site TEXT NOT NULL REFERENCES sites(code), code TEXT NOT NULL, name TEXT NOT NULL,
+    created TEXT NOT NULL, PRIMARY KEY (site, code));
+CREATE TABLE IF NOT EXISTS labels (
+    site TEXT NOT NULL, bld TEXT NOT NULL, seq INTEGER NOT NULL,
+    manual_url TEXT, manual_src TEXT, notes TEXT, PRIMARY KEY (site, bld, seq));
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, user TEXT, printer TEXT, size TEXT,
+    site TEXT, bld TEXT, job_type TEXT, first_ref TEXT, last_ref TEXT, count INTEGER,
+    reprints INTEGER, skipped INTEGER, status TEXT NOT NULL DEFAULT 'Sent', undone_at TEXT);
+CREATE TABLE IF NOT EXISTS prints (
+    job_id INTEGER NOT NULL REFERENCES jobs(id), site TEXT NOT NULL, bld TEXT NOT NULL,
+    seq INTEGER NOT NULL, ref TEXT NOT NULL, url TEXT NOT NULL, reprint INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS prints_label ON prints (site, bld, seq);
+"""
+
+DEFAULTS = {
+    "base_url": "https://essentia.com/",
+    "label_printer": "",
+    "max_job": "1000",
+    "sizes": json.dumps([{"name": "Pharmacy 80 x 35", "w": 80, "h": 35}]),
+}
+
+MAX_SEQ = 99999
+
+
+class DataError(Exception):
+    pass
+
+
+def ref_for(site, bld, n):
+    return f"{site}{bld}{int(n):05d}"
+
+
+def join_url(base, ref):
+    base = (base or "").strip()
+    if not base.endswith("/"):
+        base += "/"
+    return base + ref
+
+
+def now():
+    return dt.datetime.now().replace(microsecond=0).isoformat(sep=" ")
+
+
+class Store:
+    def __init__(self, path):
+        self.path = path
+        with self.conn() as c:
+            c.executescript(SCHEMA)
+            for k, v in DEFAULTS.items():
+                c.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
+            if not c.execute("SELECT 1 FROM sites").fetchone():
+                c.execute("INSERT INTO sites VALUES ('ST', 'St Thomas''')")
+                c.execute("INSERT INTO buildings VALUES ('ST', '050', 'North Wing', ?)", (now(),))
+
+    def conn(self):
+        c = sqlite3.connect(self.path, timeout=15)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA foreign_keys = ON")
+        return c
+
+    # ---------- settings ----------
+    def settings(self):
+        with self.conn() as c:
+            s = {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM settings")}
+        s["sizes"] = json.loads(s.get("sizes") or DEFAULTS["sizes"])
+        s["max_job"] = int(s.get("max_job") or 1000)
+        return s
+
+    def save_settings(self, data):
+        out = {}
+        if "base_url" in data:
+            base = str(data["base_url"]).strip()
+            if not re.match(r"^https?://[^\s/]+", base, re.I) or " " in base:
+                raise DataError("The base URL must start with https:// and have no spaces.")
+            out["base_url"] = base
+        if "label_printer" in data:
+            out["label_printer"] = str(data["label_printer"]).strip()[:120]
+        if "max_job" in data:
+            try:
+                m = int(data["max_job"])
+            except (TypeError, ValueError):
+                raise DataError("Max labels per job must be a whole number.")
+            if not 1 <= m <= 5000:
+                raise DataError("Max labels per job must be from 1 to 5000.")
+            out["max_job"] = str(m)
+        if "sizes" in data:
+            sizes = []
+            for s in data["sizes"]:
+                name = str(s.get("name", "")).strip()
+                try:
+                    w, h = float(s["w"]), float(s["h"])
+                except (KeyError, TypeError, ValueError):
+                    raise DataError("Each label size needs a width and height in mm.")
+                if not name:
+                    raise DataError("Each label size needs a name.")
+                if not (20 <= w <= 300 and 10 <= h <= 200):
+                    raise DataError(f"{name}: width must be 20 to 300 mm and height 10 to 200 mm.")
+                sizes.append({"name": name, "w": w, "h": h})
+            if not sizes:
+                raise DataError("Keep at least one label size.")
+            out["sizes"] = json.dumps(sizes)
+        with self.conn() as c:
+            for k, v in out.items():
+                c.execute("INSERT OR REPLACE INTO settings VALUES (?, ?)", (k, v))
+        return self.settings()
+
+    def size(self, name):
+        sizes = self.settings()["sizes"]
+        for s in sizes:
+            if s["name"] == name:
+                return s
+        return sizes[0]
+
+    # ---------- sites and buildings ----------
+    def sites(self):
+        with self.conn() as c:
+            sites = [dict(r) for r in c.execute("SELECT code, name FROM sites ORDER BY code")]
+            for s in sites:
+                s["buildings"] = [dict(r) for r in c.execute(
+                    "SELECT code, name FROM buildings WHERE site = ? ORDER BY code", (s["code"],))]
+        return sites
+
+    def building(self, site, bld):
+        with self.conn() as c:
+            r = c.execute("SELECT b.code, b.name, s.name AS site_name FROM buildings b JOIN sites s ON s.code = b.site "
+                          "WHERE b.site = ? AND b.code = ?", (site, bld)).fetchone()
+        return dict(r) if r else None
+
+    def add_site_building(self, site, site_name, bld, bld_name):
+        site, bld = (site or "").strip().upper(), (bld or "").strip()
+        site_name, bld_name = (site_name or "").strip(), (bld_name or "").strip()
+        if not re.fullmatch(r"[A-Z]{2}", site):
+            raise DataError("Site code must be 2 letters, for example GH.")
+        if not re.fullmatch(r"\d{3}", bld):
+            raise DataError("Building code must be 3 digits, for example 010.")
+        if not bld_name:
+            raise DataError("Enter the building name.")
+        with self.conn() as c:
+            existing = c.execute("SELECT name FROM sites WHERE code = ?", (site,)).fetchone()
+            if c.execute("SELECT 1 FROM buildings WHERE site = ? AND code = ?", (site, bld)).fetchone():
+                raise DataError(f"{site}-{bld} already exists. Pick it from the list.")
+            if not existing:
+                if not site_name:
+                    raise DataError("Enter the site name.")
+                c.execute("INSERT INTO sites VALUES (?, ?)", (site, site_name))
+            c.execute("INSERT INTO buildings VALUES (?, ?, ?, ?)", (site, bld, bld_name, now()))
+        return {"site": site, "bld": bld}
+
+    def last_used(self, site, bld):
+        with self.conn() as c:
+            r = c.execute("SELECT MAX(p.seq) FROM prints p JOIN jobs j ON j.id = p.job_id "
+                          "WHERE j.status != 'Undone' AND p.site = ? AND p.bld = ?", (site, bld)).fetchone()
+        return int(r[0] or 0)
+
+    # ---------- labels ----------
+    def print_counts(self, site, bld, seqs):
+        """{seq: (count, last_printed)} for seqs that have been printed."""
+        if not seqs:
+            return {}
+        lo, hi = min(seqs), max(seqs)
+        with self.conn() as c:
+            rows = c.execute("SELECT p.seq, COUNT(*) AS n, MAX(j.at) AS last FROM prints p JOIN jobs j ON j.id = p.job_id "
+                             "WHERE j.status != 'Undone' AND p.site = ? AND p.bld = ? AND p.seq BETWEEN ? AND ? "
+                             "GROUP BY p.seq", (site, bld, lo, hi)).fetchall()
+        wanted = set(seqs)
+        return {r["seq"]: (r["n"], r["last"]) for r in rows if r["seq"] in wanted}
+
+    def manual_urls(self, site, bld, seqs):
+        if not seqs:
+            return {}
+        with self.conn() as c:
+            rows = c.execute("SELECT seq, manual_url, manual_src FROM labels WHERE site = ? AND bld = ? "
+                             "AND seq BETWEEN ? AND ? AND manual_url IS NOT NULL AND manual_url != ''",
+                             (site, bld, min(seqs), max(seqs))).fetchall()
+        return {r["seq"]: (r["manual_url"], r["manual_src"]) for r in rows}
+
+    def url_for(self, site, bld, n, base_url=None, manual=None):
+        ref = ref_for(site, bld, n)
+        if manual:
+            return manual
+        stored = self.manual_urls(site, bld, [n]).get(n)
+        if stored:
+            return stored[0]
+        return join_url(base_url if base_url is not None else self.settings()["base_url"], ref)
+
+    def recent(self, site, bld, count=10):
+        with self.conn() as c:
+            rows = c.execute(
+                "SELECT p.seq, p.ref, p.url, COUNT(*) AS n, MAX(j.at) AS last, "
+                "(SELECT user FROM jobs j2 JOIN prints p2 ON p2.job_id = j2.id WHERE p2.site = p.site AND p2.bld = p.bld "
+                " AND p2.seq = p.seq AND j2.status != 'Undone' ORDER BY j2.id DESC LIMIT 1) AS user "
+                "FROM prints p JOIN jobs j ON j.id = p.job_id WHERE j.status != 'Undone' AND p.site = ? AND p.bld = ? "
+                "GROUP BY p.seq ORDER BY MAX(j.id) DESC, p.seq DESC LIMIT ?", (site, bld, count)).fetchall()
+        return [dict(r) for r in rows]
+
+    # ---------- jobs ----------
+    def create_job(self, site, bld, job_type, labels, user, printer, size_name, manual=None):
+        """labels: list of (seq, ref, url, is_reprint). manual: (seq, url, source) or None."""
+        reprints = sum(1 for lb in labels if lb[3])
+        with self.conn() as c:
+            cur = c.execute(
+                "INSERT INTO jobs (at, user, printer, size, site, bld, job_type, first_ref, last_ref, count, reprints, skipped) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                (now(), user, printer, size_name, site, bld, job_type, labels[0][1], labels[-1][1], len(labels), reprints))
+            job_id = cur.lastrowid
+            c.executemany("INSERT INTO prints VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          [(job_id, site, bld, s, ref, url, int(rp)) for s, ref, url, rp in labels])
+            if manual:
+                seq, url, src = manual
+                c.execute("INSERT INTO labels (site, bld, seq, manual_url, manual_src) VALUES (?, ?, ?, ?, ?) "
+                          "ON CONFLICT(site, bld, seq) DO UPDATE SET manual_url = excluded.manual_url, "
+                          "manual_src = excluded.manual_src", (site, bld, seq, url, src))
+        return job_id
+
+    def set_skipped(self, job_id, skipped):
+        with self.conn() as c:
+            c.execute("UPDATE jobs SET skipped = ? WHERE id = ?", (skipped, job_id))
+
+    def job(self, job_id):
+        with self.conn() as c:
+            j = c.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            if not j:
+                return None
+            j = dict(j)
+            j["labels"] = [dict(r) for r in c.execute("SELECT seq, ref, url, reprint FROM prints WHERE job_id = ? ORDER BY rowid", (job_id,))]
+        return j
+
+    def undo_job(self, job_id):
+        with self.conn() as c:
+            r = c.execute("UPDATE jobs SET status = 'Undone', undone_at = ? WHERE id = ? AND status != 'Undone'", (now(), job_id))
+            if not r.rowcount:
+                raise DataError("That job is already undone or does not exist.")
+
+    def jobs(self, limit=None):
+        q = "SELECT * FROM jobs ORDER BY id DESC" + (" LIMIT ?" if limit else "")
+        with self.conn() as c:
+            return [dict(r) for r in c.execute(q, (limit,) if limit else ())]
+
+    def building_rows(self, site, bld):
+        """One row per label ever printed or given a manual URL, for the Excel export."""
+        with self.conn() as c:
+            rows = c.execute(
+                "SELECT p.seq, COUNT(*) AS n, MIN(j.at) AS first, MAX(j.at) AS last FROM prints p "
+                "JOIN jobs j ON j.id = p.job_id WHERE j.status != 'Undone' AND p.site = ? AND p.bld = ? GROUP BY p.seq",
+                (site, bld)).fetchall()
+            stats = {r["seq"]: dict(r) for r in rows}
+            lastjob = {r["seq"]: dict(r) for r in c.execute(
+                "SELECT p.seq, j.user, j.printer, p.url FROM prints p JOIN jobs j ON j.id = p.job_id "
+                "WHERE j.status != 'Undone' AND p.site = ? AND p.bld = ? ORDER BY j.id", (site, bld))}
+            manual = {r["seq"]: dict(r) for r in c.execute(
+                "SELECT seq, manual_url, manual_src, notes FROM labels WHERE site = ? AND bld = ?", (site, bld))}
+        out = []
+        for seq in sorted(set(stats) | set(manual)):
+            st, lj, m = stats.get(seq, {}), lastjob.get(seq, {}), manual.get(seq, {})
+            n = st.get("n", 0)
+            out.append({"ref": ref_for(site, bld, seq), "seq": seq, "url": lj.get("url", ""),
+                        "manual_url": m.get("manual_url") or "", "manual_src": m.get("manual_src") or "",
+                        "status": "Reprinted" if n > 1 else ("Printed" if n else "Not printed"), "count": n,
+                        "first": st.get("first"), "last": st.get("last"), "user": lj.get("user") or "",
+                        "printer": lj.get("printer") or "", "notes": m.get("notes") or ""})
+        return out

@@ -1,0 +1,55 @@
+# Space Reference Labels (web app)
+
+A small web app to print Space Reference Number labels for Essentia across the estate, as a range or as one-off labels.
+
+Each label shows the title "Space Reference Number", the space ref (site code + 3 digit building code + 5 digit sequence, for example ST05000491) and a monochrome QR code with a SCAN ME border. The QR code holds the base URL plus the space ref, for example https://essentia.com/ST05000491.
+
+## What it does
+
+- Pick a site and building from drop-down lists, or add a new site or building.
+- Print a Range (for example 1 to 100), a Single new label, or a Replacement for an existing label.
+- From fills with the next unused number for the building.
+- Asks for confirmation before any label is printed again. For a range you can reprint all or skip the printed ones.
+- Edit the QR base URL in Settings. Every QR code is the base URL plus the space ref.
+- Give a single label a manual QR URL, with a source (for example an Estates ticket). The URL must contain the space ref. Replacements reuse it.
+- Label sizes are set in Settings. The layout scales to the size, starting with the Pharmacy label, 80 x 35 mm.
+- Every print job is logged with who printed it. If a job did not print, undo it from its print page and its numbers become free again.
+- Export to Excel at any time: Settings, Sites, one sheet per site and building (for example ST-050) and the Print Log.
+
+## How it is built
+
+- Python 3.10 or newer, Flask, and a SQLite database file (labels.db). Everyone using the app shares the same data.
+- The label is drawn as SVG in mm, so it prints sharp at any printer resolution. QR codes come from segno, error correction M.
+- Printing uses the browser's print box. The print page sets the page size to the label size.
+
+## Run it
+
+On Windows:
+
+1. Install Python 3.11 or newer.
+2. Double-click `install.bat` once.
+3. Double-click `run.bat`. Open http://localhost:8080 in Edge or Chrome.
+
+On any system:
+
+```
+pip install -r requirements.txt
+python -m labels_app --port 8080
+```
+
+To let other PCs on the network use it, run `python -m labels_app --host 0.0.0.0 --port 8080` on one PC or server, and others open http://that-pc-name:8080. Keep labels.db backed up. There is no login, so only run it on the Trust network.
+
+## Printing and the printer choice
+
+A web page cannot pick the printer by itself. Each print opens the browser's print box. To stop My Print being picked by mistake:
+
+- Put the label printer's name in Settings. The print page shows it in a pastel red bar above the labels.
+- In the print box set paper size to the label size, margins None, scale 100%. Chrome and Edge remember this for the printer.
+- On a PC used only for labels, make the label printer the Windows default and start Chrome or Edge with `--kiosk-printing`. Labels then go straight to the default printer with no print box.
+
+## Tests
+
+```
+pip install pytest
+python -m pytest
+```

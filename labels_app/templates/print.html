@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print job {{ job.id }}: {{ job.first_ref }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<style>
+  @page { size: {{ "%g"|format(size.w) }}mm {{ "%g"|format(size.h) }}mm; margin: 0; }
+  .sheet { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; }
+  .sheet svg { box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
+  .bar { position: sticky; top: 0; z-index: 2; }
+  .banner { background: var(--red); color: var(--red-ink); padding: 10px 20px; font-size: 15px; }
+  .banner strong { font-size: 17px; }
+  .info { padding: 10px 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; background: var(--grey); }
+  .info span { margin-right: auto; }
+  @media print {
+    html, body { margin: 0; padding: 0; background: #fff; }
+    .bar { display: none !important; }
+    .sheet { display: block; padding: 0; }
+    .sheet svg { display: block; box-shadow: none; width: {{ "%g"|format(size.w) }}mm; height: {{ "%g"|format(size.h) }}mm; page-break-after: always; break-after: page; }
+    .sheet svg:last-child { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="banner">
+    {% if printer %}In the print box, pick <strong>{{ printer }}</strong>. Do not pick My Print.
+    {% else %}Pick the label printer in the print box. Do not pick My Print. Set the printer name in Settings to show it here.{% endif %}
+    Set paper size {{ "%g"|format(size.w) }} x {{ "%g"|format(size.h) }} mm, margins None, scale 100%.
+  </div>
+  <div class="info">
+    <span>Job {{ job.id }}: {{ job.labels|length }} label{{ '' if job.labels|length == 1 else 's' }},
+      {{ job.first_ref }}{% if job.first_ref != job.last_ref %} to {{ job.last_ref }}{% endif %}{% if job.reprints %}, {{ job.reprints }} reprint{{ '' if job.reprints == 1 else 's' }}{% endif %}.
+      {% if job.status == 'Undone' %}<strong>This job was undone.</strong>{% endif %}</span>
+    <button type="button" class="btn primary" onclick="window.print()">Print again</button>
+    {% if job.status != 'Undone' %}<button type="button" class="btn danger" id="undo">Did not print? Undo this job</button>{% endif %}
+    <a class="btn ghost" href="/">Back to labels</a>
+  </div>
+</div>
+<div class="sheet">
+{% for svg in labels %}{{ svg|safe }}
+{% endfor %}
+</div>
+<script>
+  const u = document.getElementById("undo");
+  if (u) u.onclick = async () => {
+    u.disabled = true;
+    const r = await fetch("/api/jobs/{{ job.id }}/undo", { method: "POST" });
+    if (r.ok) { location.reload(); } else { u.disabled = false; u.textContent = "Undo failed, try again"; }
+  };
+  {% if job.status != 'Undone' %}
+  let seen = false;
+  try { seen = !!sessionStorage.getItem("printed-{{ job.id }}"); sessionStorage.setItem("printed-{{ job.id }}", "1"); } catch (e) {}
+  if (!seen) window.addEventListener("load", () => setTimeout(() => window.print(), 300));
+  {% endif %}
+</script>
+</body>
+</html>
