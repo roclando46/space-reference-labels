@@ -195,7 +195,7 @@ def test_clerk_proxy_uses_only_the_fixed_upstream(monkeypatch, tmp_path):
     class FakeOpener:
         def open(self, outgoing, timeout):
             assert outgoing.full_url == (
-                "https://frontend-api.clerk.dev/npm/@clerk/clerk-js@5/dist/clerk.browser.js?x=1"
+                "https://frontend-api.clerk.dev/npm/@clerk/clerk-js@6.48.1/dist/clerk.browser.js?x=1"
             )
             assert outgoing.get_header("Clerk-secret-key") == "server-only-test-value"
             assert outgoing.get_header("Clerk-proxy-url") == "https://labels.example.org/api/__clerk"
@@ -205,7 +205,7 @@ def test_clerk_proxy_uses_only_the_fixed_upstream(monkeypatch, tmp_path):
     monkeypatch.setattr("labels_app.auth.build_opener", lambda _handler: FakeOpener())
     app = create_app(str(tmp_path / "proxy.db"))
     with app.test_request_context(
-        "/api/__clerk/npm/@clerk/clerk-js@5/dist/clerk.browser.js?x=1",
+        "/api/__clerk/npm/@clerk/clerk-js@6.48.1/dist/clerk.browser.js?x=1",
         headers={"Accept": "application/javascript"},
     ):
         result = proxy_clerk_frontend_api(

@@ -23,7 +23,7 @@ def test_clerk_bootstrap_receives_proxy_before_async_sdk_starts(production_proxy
         html = app.jinja_env.get_template(template).render(
             clerk_publishable_key="synthetic-public-key",
             clerk_proxy_url="https://labels.example.org/api/__clerk",
-            clerk_script_url="/api/__clerk/npm/@clerk/clerk-js@5/dist/clerk.browser.js",
+            clerk_script_url="/api/__clerk/npm/@clerk/clerk-js@6.48.1/dist/clerk.browser.js",
             next_url="/",
             labels=[],
             job={"id": 1, "labels": [], "first_ref": "TEST", "last_ref": "TEST"},

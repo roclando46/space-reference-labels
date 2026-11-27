@@ -30,6 +30,7 @@ from .excel import build_workbook
 from .label_svg import label_info, render_svg
 
 JOB_TYPES = ("Range", "Single new", "Replacement")
+CLERK_JS_VERSION = "6.48.1"
 
 
 def create_app(db_path=None):
@@ -75,9 +76,9 @@ def create_app(db_path=None):
         live = app.config["CLERK_LIVE"]
         proxy_url = CLERK_PROXY_PATH if live else ""
         if live:
-            script_url = f"{CLERK_PROXY_PATH}/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
+            script_url = f"{CLERK_PROXY_PATH}/npm/@clerk/clerk-js@{CLERK_JS_VERSION}/dist/clerk.browser.js"
         elif fapi_host:
-            script_url = f"https://{fapi_host}/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
+            script_url = f"https://{fapi_host}/npm/@clerk/clerk-js@{CLERK_JS_VERSION}/dist/clerk.browser.js"
         else:
             script_url = ""
         return {
