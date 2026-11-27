@@ -1,0 +1,66 @@
+[
+  {
+    "id": "71257233-69f2-443a-b5b7-c7012bc01ca6",
+    "position": 1,
+    "filepath": "src/pages/slides/Purpose.tsx",
+    "title": "Purpose and audience",
+    "description": "Purpose and audience",
+    "speakerNotes": ""
+  },
+  {
+    "id": "3ed6c3b0-8a2d-4066-8209-5028c771ed9e",
+    "position": 2,
+    "filepath": "src/pages/slides/Workflow.tsx",
+    "title": "Staff workflow",
+    "description": "Staff workflow",
+    "speakerNotes": ""
+  },
+  {
+    "id": "cbca0903-82d9-4b99-b563-d2e1823a33cf",
+    "position": 3,
+    "filepath": "src/pages/slides/Printing.tsx",
+    "title": "Label generation and printing",
+    "description": "Label generation and printing",
+    "speakerNotes": ""
+  },
+  {
+    "id": "8d1d480c-e00b-45b3-a311-07e7f7ae1703",
+    "position": 4,
+    "filepath": "src/pages/slides/History.tsx",
+    "title": "History and reprints",
+    "description": "History and reprints",
+    "speakerNotes": ""
+  },
+  {
+    "id": "5986cdcc-2a82-4973-88c9-c2be4338031b",
+    "position": 5,
+    "filepath": "src/pages/slides/Access.tsx",
+    "title": "NHSmail controls",
+    "description": "NHSmail controls",
+    "speakerNotes": ""
+  },
+  {
+    "id": "69fc08b5-3bf2-42eb-b8f7-1395497468a3",
+    "position": 6,
+    "filepath": "src/pages/slides/Publishing.tsx",
+    "title": "Publishing status",
+    "description": "Publishing status",
+    "speakerNotes": ""
+  },
+  {
+    "id": "f5189fb3-9312-4f2e-864b-0327a147bc2f",
+    "position": 7,
+    "filepath": "src/pages/slides/Proposal.tsx",
+    "title": "Proposed floor-plan repository and miCAD",
+    "description": "Proposed floor-plan repository and miCAD",
+    "speakerNotes": ""
+  },
+  {
+    "id": "7789bcb5-ff9b-47da-91fa-d322f8ff20ea",
+    "position": 8,
+    "filepath": "src/pages/slides/NextSteps.tsx",
+    "title": "Next steps",
+    "description": "Next steps",
+    "speakerNotes": ""
+  }
+]

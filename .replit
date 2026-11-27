@@ -27,3 +27,7 @@ CLERK_AUTHORIZED_PARTIES = "https://space-reference-labels.replit.app"
 [nix]
 channel = "stable-25_05"
 packages = ["cacert"]
+
+[[ports]]
+localPort = 5000
+externalPort = 80

@@ -1,0 +1,28 @@
+kind = "slides"
+previewPath = "/space-reference-labels-overview/"
+title = "Space Reference Labels — Project Overview"
+description = "An eight-slide briefing covering the label-printing workflow, safeguards, current publishing status and proposed floor-plan repository and miCAD integration."
+version = "1.0.0"
+id = "artifacts/space-reference-labels-overview"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/space-reference-labels-overview/" ]
+localPort = 21352
+
+[services.development]
+run = "pnpm --filter @workspace/space-reference-labels-overview run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/space-reference-labels-overview", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/space-reference-labels-overview/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21352"
+BASE_PATH = "/space-reference-labels-overview/"
