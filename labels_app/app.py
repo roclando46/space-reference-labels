@@ -20,6 +20,7 @@ from .auth import (
     allowed_origins,
     authenticate_trust_user,
     clerk_frontend_api_host,
+    clerk_proxy_origin,
     create_clerk_client,
     proxy_clerk_frontend_api,
     valid_origin,
@@ -262,9 +263,13 @@ def create_app(db_path=None):
     def clerk_proxy(proxy_path):
         if not app.config["CLERK_LIVE"] or not app.config["CLERK_SECRET_KEY"]:
             abort(404)
+        origin = clerk_proxy_origin(request, app.config["CLERK_AUTHORIZED_PARTIES"])
+        if not origin:
+            app.logger.warning("clerk_proxy_origin_rejected request_id=%s", g.request_id)
+            return jsonify(error="Sign-in is not configured for this address."), 400
         try:
             result = proxy_clerk_frontend_api(
-                request, app.config["CLERK_SECRET_KEY"], request.url_root.rstrip("/")
+                request, app.config["CLERK_SECRET_KEY"], origin
             )
         except AuthUnavailable as exc:
             app.logger.warning(

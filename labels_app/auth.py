@@ -169,6 +169,16 @@ def valid_origin(request, origins):
     return request.headers.get("Origin", "").rstrip("/") in origins
 
 
+def clerk_proxy_origin(request, origins):
+    """Use an approved public HTTPS origin, never the internal HTTP scheme."""
+    host = request.host.casefold()
+    for origin in origins:
+        parsed = urlsplit(origin)
+        if parsed.scheme == "https" and parsed.netloc.casefold() == host:
+            return origin
+    return None
+
+
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
