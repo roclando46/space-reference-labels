@@ -23,6 +23,26 @@ async function api(path, opts = {}) {
 
 function say(el, text, kind) { el.textContent = text || ""; el.className = "msg" + (kind ? " " + kind : ""); }
 const msg = (t, k) => say($("msg"), t, k);
+function setFieldError(id, text = "") {
+  const field = $(id), error = $(`${id}Error`);
+  if (!field || !error) return;
+  error.textContent = text;
+  error.hidden = !text;
+  if (text) field.setAttribute("aria-invalid", "true");
+  else field.removeAttribute("aria-invalid");
+}
+function clearFieldErrors() {
+  ["site", "bld", "from", "to", "ref", "manualUrl", "manualSrc", "user"].forEach((id) => setFieldError(id));
+}
+function clearPreview(message) {
+  $("preview").innerHTML = `<p class="hint">${message}</p>`;
+  $("previewUrl").textContent = "";
+  $("jobCount").textContent = "";
+  $("jobRange").textContent = "";
+  $("jobSize").textContent = "";
+  $("jobPrinter").textContent = "";
+  $("previewInfo").textContent = "";
+}
 const job = () => document.querySelector("input[name=job]:checked").value;
 const site = () => $("site").value;
 const bld = () => $("bld").value;
@@ -42,7 +62,7 @@ function fillBuildings(selectBld) {
   b.innerHTML = "";
   const s = state.sites.find((x) => x.code === site());
   for (const x of (s ? s.buildings : [])) b.add(new Option(`${x.code}  ${x.name}`, x.code));
-  if (selectBld) b.value = selectBld;
+  if (selectBld && s?.buildings.some((x) => x.code === selectBld)) b.value = selectBld;
   store.set("site", site());
   store.set("bld", bld());
   loadBuilding();
@@ -59,19 +79,25 @@ function fillSizes() {
 function printerHint() {
   const p = state.settings.label_printer;
   $("printerHint").textContent = p
-    ? `In the print box, pick ${p}. Do not pick My Print.`
+    ? `Configured printer: ${p}. In the print box, pick this printer, not My Print.`
     : "Set the label printer name in Settings, so the print page shows which printer to pick.";
 }
 
 async function loadBuilding() {
   buildingInfo = null;
-  if (!site() || !bld()) { $("lastUsed").textContent = ""; return; }
+  if (!site() || !bld()) {
+    $("lastUsed").textContent = "Choose a building to see its next available number.";
+    $("btnNextRange").disabled = true;
+    clearPreview("Pick a site and building to see a label preview.");
+    return;
+  }
   try {
     buildingInfo = await api(`/api/buildings/${encodeURIComponent(site())}/${encodeURIComponent(bld())}`);
   } catch (e) { msg(e.message, "err"); return; }
   $("lastUsed").textContent = buildingInfo.last
-    ? `Last label printed: ${site()}${bld()}${pad5(buildingInfo.last)}. Next is ${pad5(buildingInfo.next)}.`
-    : "No labels printed yet for this building. Next is 00001.";
+    ? `Next available: ${site()}${bld()}${pad5(buildingInfo.next)}`
+    : `First available: ${site()}${bld()}${pad5(buildingInfo.next)}`;
+  $("btnNextRange").disabled = false;
   const tb = $("recent").tBodies[0];
   tb.innerHTML = "";
   for (const r of buildingInfo.recent) {
@@ -85,7 +111,12 @@ async function loadBuilding() {
 function autofill() {
   if (!buildingInfo) return;
   const n = buildingInfo.next;
-  if (job() === "Range") { $("from").value = n; $("to").value = Math.min(99999, n + 99); }
+  if (job() === "Range") {
+    const count = Math.min(100, state.settings.max_job, 100000 - n);
+    $("from").value = n;
+    $("to").value = n + count - 1;
+    $("btnNextRange").textContent = `Use next ${count}`;
+  }
   else if (job() === "Single new") { $("from").value = n; $("to").value = n; }
   else {
     const prefix = site() + bld();
@@ -94,14 +125,43 @@ function autofill() {
   onJobChange(false);
 }
 
+function useNextRange() {
+  if (!buildingInfo) return;
+  const count = Math.min(100, state.settings.max_job, 100000 - buildingInfo.next);
+  document.querySelector('input[name="job"][value="Range"]').checked = true;
+  $("from").value = buildingInfo.next;
+  $("to").value = buildingInfo.next + count - 1;
+  onJobChange(false);
+}
+
+function updatePrintButton() {
+  const j = job();
+  let label = "Print";
+  if (j === "Replacement") label = "Print replacement";
+  else if (j === "Single new") label = "Print 1 label";
+  else {
+    const from = Number($("from").value), to = Number($("to").value);
+    if (Number.isInteger(from) && Number.isInteger(to) && from > 0 && to >= from) {
+      const count = to - from + 1;
+      label = `Print ${count.toLocaleString()} ${count === 1 ? "label" : "labels"}`;
+    }
+  }
+  $("btnPrint").textContent = label;
+}
+
 function onJobChange(refill = true) {
   const j = job();
   $("repBox").hidden = j !== "Replacement";
   $("rangeBox").hidden = j === "Replacement";
   $("toRow").hidden = j !== "Range";
+  $("btnNextRange").hidden = j !== "Range";
   $("manualWrap").hidden = j === "Range";
   if (j === "Range") { $("manualOn").checked = false; $("manualBox").hidden = true; }
-  if (refill) autofill(); else schedulePreview();
+  if (refill) autofill();
+  else {
+    updatePrintButton();
+    schedulePreview();
+  }
 }
 
 function request() {
@@ -113,6 +173,46 @@ function request() {
   return r;
 }
 
+function validatePrintRequest(r) {
+  clearFieldErrors();
+  const invalid = [];
+  const fail = (id, text) => { setFieldError(id, text); invalid.push(id); };
+
+  if (!r.site) fail("site", "Choose a site.");
+  if (!r.bld) fail("bld", "Choose a building.");
+  if (!r.user) fail("user", "Enter your name for the print log.");
+
+  if (r.job === "Replacement") {
+    const expected = `${r.site}${r.bld}`;
+    if (!new RegExp(`^${expected}\\d{5}$`, "i").test(r.ref) || Number(r.ref.slice(-5)) < 1) {
+      fail("ref", `Enter a space ref such as ${expected}00491.`);
+    }
+  } else {
+    const from = Number(r.from), to = Number(r.to);
+    if (!Number.isInteger(from) || from < 1 || from > 99999) {
+      fail("from", "Enter a whole number from 1 to 99,999.");
+    }
+    if (r.job === "Range" && (!Number.isInteger(to) || to < 1 || to > 99999 || to < from)) {
+      fail("to", "Enter a whole number up to 99,999 and not less than From.");
+    }
+    if (Number.isInteger(from) && Number.isInteger(to) && to >= from &&
+        to - from + 1 > state.settings.max_job) {
+      fail(r.job === "Range" ? "to" : "from",
+        `Print up to ${state.settings.max_job.toLocaleString()} labels at a time.`);
+    }
+  }
+
+  if (r.job !== "Range" && $("manualOn").checked) {
+    const expectedRef = r.job === "Replacement" ? r.ref : `${r.site}${r.bld}${pad5(r.from)}`;
+    if (!r.manual_url) fail("manualUrl", "Enter the manual QR URL.");
+    else if (!/^https?:\/\/\S+$/i.test(r.manual_url) || !r.manual_url.toLowerCase().includes(expectedRef.toLowerCase())) {
+      fail("manualUrl", `Use a URL that contains ${expectedRef}.`);
+    }
+    if (!r.manual_src) fail("manualSrc", "Enter the source of this URL change.");
+  }
+  return invalid;
+}
+
 function schedulePreview() { clearTimeout(previewTimer); previewTimer = setTimeout(preview, 200); }
 
 async function preview() {
@@ -121,9 +221,17 @@ async function preview() {
     const p = await api("/api/preview", { method: "POST", body: request() });
     $("preview").innerHTML = p.svg;
     $("previewUrl").textContent = p.url;
-    $("previewInfo").textContent = (p.count > 1 ? `${p.count.toLocaleString()} labels: ${p.summary}. Preview shows the first. ` : "") + p.info;
+    $("jobCount").textContent = `${p.count.toLocaleString()} ${p.count === 1 ? "label" : "labels"}`;
+    $("jobRange").textContent = p.summary;
+    $("jobSize").textContent = `${$("size").selectedOptions[0]?.textContent || ""}`;
+    $("jobPrinter").textContent = state.settings.label_printer
+      ? `Printer: ${state.settings.label_printer}`
+      : "Printer: choose one in the print dialog";
+    $("previewInfo").textContent = (p.count > 1 ? "Preview shows the first label. " : "") + p.info;
+    updatePrintButton();
     msg("");
   } catch (e) {
+    clearPreview("Check the print details to see a preview.");
     msg(e.message, "err");
   }
 }
@@ -150,9 +258,15 @@ function askReprint(chk, isSingle) {
 
 async function onPrint() {
   const r = request();
-  if (!r.user) { msg("Enter your name so the print log shows who printed.", "err"); $("user").focus(); return; }
+  const invalid = validatePrintRequest(r);
+  if (invalid.length) {
+    msg("Review the highlighted fields before printing.", "err");
+    $(invalid[0]).focus();
+    return;
+  }
   store.set("user", r.user);
   $("btnPrint").disabled = true;
+  $("btnPrint").textContent = "Preparing print job…";
   try {
     const chk = await api("/api/check", { method: "POST", body: r });
     if (chk.printed) {
@@ -166,6 +280,7 @@ async function onPrint() {
     msg(e.message, "err");
   } finally {
     $("btnPrint").disabled = false;
+    updatePrintButton();
   }
 }
 
@@ -175,9 +290,11 @@ async function loadJobs() {
   tb.innerHTML = "";
   for (const j of jobs.slice(0, 8)) {
     const tr = tb.insertRow();
-    const labels = j.first_ref === j.last_ref ? j.first_ref : `${j.first_ref} to ${j.last_ref}`;
-    [fmtWhen(j.at), `${labels} (${j.count})`, j.user, j.status].forEach((v, i) => {
+    const labelDescription = `${j.label_refs.join(", ")} (${j.count})`;
+    const reprintDescription = j.source_job_id ? ` — reprint of job ${j.source_job_id}` : "";
+    [fmtWhen(j.at), `${labelDescription}${reprintDescription}`, j.user, j.status].forEach((v, i) => {
       const c = tr.insertCell(); c.textContent = v; if (j.status === "Undone" && i < 2) c.className = "undone";
+      if (i === 1) c.classList.add("job-label-refs");
     });
     const c = tr.insertCell();
     if (j.status !== "Undone") {
@@ -261,10 +378,16 @@ async function init() {
   fillSites(state.sites.some((x) => x.code === s0) ? s0 : null, b0);
   loadJobs();
 
-  $("site").onchange = () => fillBuildings();
-  $("bld").onchange = () => { store.set("bld", bld()); loadBuilding(); };
+  $("site").onchange = () => { setFieldError("site"); fillBuildings(); };
+  $("bld").onchange = () => { setFieldError("bld"); store.set("bld", bld()); loadBuilding(); };
   document.querySelectorAll("input[name=job]").forEach((r) => { r.onchange = () => onJobChange(true); });
-  ["from", "to", "ref", "manualUrl"].forEach((id) => { $(id).oninput = schedulePreview; });
+  ["from", "to", "ref", "manualUrl", "manualSrc", "user"].forEach((id) => {
+    $(id).oninput = () => {
+      setFieldError(id);
+      updatePrintButton();
+      schedulePreview();
+    };
+  });
   $("size").onchange = () => { store.set("size", $("size").value); schedulePreview(); };
   $("manualOn").onchange = () => {
     $("manualBox").hidden = !$("manualOn").checked;
@@ -272,6 +395,7 @@ async function init() {
     schedulePreview();
   };
   $("btnPrint").onclick = onPrint;
+  $("btnNextRange").onclick = useNextRange;
   $("btnNewSite").onclick = openSite;
   $("siteForm").onsubmit = saveSite;
   $("btnSettings").onclick = openSettings;

@@ -41,6 +41,145 @@ def test_qr_url_is_base_plus_ref(client):
     assert j["labels"][0]["url"] == "https://essentia.com/ST05000001"
 
 
+def test_initial_print_dialog_is_one_time_and_old_job_pages_do_not_auto_print(client):
+    job_id = job(client, to=1).get_json()["job_id"]
+    assert "window.print()" not in client.get(f"/print/{job_id}").get_data(as_text=True)
+    initial_page = client.get(f"/print/{job_id}?initial=1").get_data(as_text=True)
+    assert "window.print()" in initial_page
+    revisited_page = client.get(f"/print/{job_id}?initial=1").get_data(as_text=True)
+    assert "window.print()" not in revisited_page
+
+
+def test_print_page_shows_setup_and_requires_explicit_undo_confirmation(client):
+    job_id = job(client, **{"from": 11, "to": 12}).get_json()["job_id"]
+    page = client.get(f"/print/{job_id}").get_data(as_text=True)
+    assert "Print setup" in page
+    assert "80 × 35 mm" in page
+    assert "The browser print dialog opens automatically" in page
+    assert 'id="undoDialog"' in page
+    assert 'id="confirmUndo"' in page
+
+    assert client.post(f"/api/jobs/{job_id}/undo").status_code == 200
+    undone_page = client.get(f"/print/{job_id}").get_data(as_text=True)
+    assert "This job was undone." in undone_page
+    assert 'id="printBtn"' not in undone_page
+    assert 'id="undo"' not in undone_page
+
+
+def test_reprint_creates_a_linked_job_and_is_in_excel_log(client):
+    original_id = job(client).get_json()["job_id"]
+    path = f"/api/jobs/{original_id}/reprint"
+    body = {"user": "Second printer"}
+
+    needs_confirmation = client.post(path, json=body)
+    assert needs_confirmation.status_code == 409
+    assert needs_confirmation.get_json()["needs_confirm"] is True
+
+    result = client.post(path, json={**body, "reprint": "all"})
+    assert result.status_code == 200, result.get_json()
+    reprint_id = result.get_json()["job_id"]
+    repeated = client.application.config["STORE"].job(reprint_id)
+    assert repeated["source_job_id"] == original_id
+    assert repeated["job_type"] == "Reprint"
+    assert repeated["count"] == 3 and repeated["reprints"] == 3
+    assert all(label["reprint"] for label in repeated["labels"])
+    assert client.application.config["STORE"].print_counts("ST", "050", [1, 2, 3])[1][0] == 2
+
+    jobs = client.get("/api/jobs").get_json()["jobs"]
+    assert jobs[0]["source_job_id"] == original_id
+    assert jobs[0]["label_refs"] == ["ST05000001", "ST05000002", "ST05000003"]
+    page = client.get(result.get_json()["print_url"]).get_data(as_text=True)
+    assert f"Reprint of job {original_id}" in page
+    assert "ST05000001, ST05000002, ST05000003" in page
+
+    wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
+    log = wb["Print Log"]
+    assert log["K3"].value == "Reprint"
+    assert log["P3"].value == original_id
+    assert log["Q2"].value == "ST05000001, ST05000002, ST05000003"
+
+
+def test_reprint_selected_labels_preserves_selection_through_confirmation_and_log(client):
+    original_id = job(client, **{"from": 1, "to": 5}).get_json()["job_id"]
+    path = f"/api/jobs/{original_id}/reprint"
+    refs = ["ST05000002", "ST05000005"]
+    body = {"user": "Second printer", "refs": refs}
+
+    page = client.get(f"/print/{original_id}").get_data(as_text=True)
+    assert 'name="reprintRefs" value="ST05000001" checked' in page
+    assert 'name="reprintRefs" value="ST05000005" checked' in page
+    assert "Select all" in page and "Clear" in page
+
+    needs_confirmation = client.post(path, json=body)
+    assert needs_confirmation.status_code == 409
+    confirmation = needs_confirmation.get_json()
+    assert confirmation["count"] == 2
+    assert confirmation["printed"] == 2
+    assert confirmation["selected_summary"] == "ST05000002, ST05000005"
+    assert confirmation["printed_summary"] == "ST05000002, ST05000005"
+
+    result = client.post(path, json={**body, "reprint": "all"})
+    assert result.status_code == 200, result.get_json()
+    reprint_id = result.get_json()["job_id"]
+    repeated = client.application.config["STORE"].job(reprint_id)
+    assert repeated["source_job_id"] == original_id
+    assert [label["ref"] for label in repeated["labels"]] == refs
+    assert repeated["count"] == 2 and repeated["reprints"] == 2
+
+    page = client.get(result.get_json()["print_url"]).get_data(as_text=True)
+    assert "ST05000002, ST05000005" in page
+    jobs = client.get("/api/jobs").get_json()["jobs"]
+    assert jobs[0]["label_refs"] == refs
+
+    wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
+    log = wb["Print Log"]
+    assert log["P3"].value == original_id
+    assert log["Q3"].value == "ST05000002, ST05000005"
+
+
+@pytest.mark.parametrize("refs", [[], ["ST05000999"], ["ST05000001", 2]])
+def test_reprint_rejects_empty_or_foreign_label_selection(client, refs):
+    original_id = job(client).get_json()["job_id"]
+    response = client.post(f"/api/jobs/{original_id}/reprint",
+                           json={"user": "Tester", "refs": refs, "reprint": "all"})
+    assert response.status_code == 400
+    assert "Choose" in response.get_json()["error"]
+
+
+def test_exact_label_references_include_partial_jobs_in_api_and_excel(client):
+    job(client)
+    partial = job(client, **{"from": 2, "to": 5, "reprint": "skip"})
+    assert partial.status_code == 200
+    partial_id = partial.get_json()["job_id"]
+
+    recent_job = client.get("/api/jobs").get_json()["jobs"][0]
+    assert recent_job["id"] == partial_id
+    assert recent_job["label_refs"] == ["ST05000004", "ST05000005"]
+    page = client.get(f"/print/{partial_id}").get_data(as_text=True)
+    assert "ST05000004, ST05000005" in page
+
+    wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
+    log = wb["Print Log"]
+    assert log["Q3"].value == "ST05000004, ST05000005"
+
+
+def test_undone_job_reprint_must_use_the_normal_print_flow(client):
+    original_id = job(client).get_json()["job_id"]
+    assert client.post(f"/api/jobs/{original_id}/undo").status_code == 200
+    undone_page = client.get(f"/print/{original_id}").get_data(as_text=True)
+    assert 'id="reprintBtn"' not in undone_page
+    before = len(client.get("/api/jobs").get_json()["jobs"])
+
+    # A new active print makes these numbers duplicates again. The old undone
+    # job cannot be used to bypass the normal duplicate confirmation.
+    assert job(client).status_code == 200
+    blocked = client.post(f"/api/jobs/{original_id}/reprint", json={"user": "Tester", "reprint": "all"})
+    assert blocked.status_code == 400
+    assert "Start a new job" in blocked.get_json()["error"]
+    assert len(client.get("/api/jobs").get_json()["jobs"]) == before + 1
+    assert job(client).status_code == 409
+
+
 def test_reprint_needs_confirmation_and_skip_works(client):
     job(client)
     chk = client.post("/api/check", json={"site": "ST", "bld": "050", "job": "Range", "from": 2, "to": 5}).get_json()

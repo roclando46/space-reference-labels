@@ -10,10 +10,6 @@
   .sheet { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px; }
   .sheet svg { box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
   .bar { position: sticky; top: 0; z-index: 2; }
-  .banner { background: var(--red); color: var(--red-ink); padding: 10px 20px; font-size: 15px; }
-  .banner strong { font-size: 17px; }
-  .info { padding: 10px 20px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; background: var(--grey); }
-  .info span { margin-right: auto; }
   @media print {
     html, body { margin: 0; padding: 0; background: #fff; }
     .bar { display: none !important; }
@@ -25,35 +21,184 @@
 </head>
 <body>
 <div class="bar">
-  <div class="banner">
-    {% if printer %}In the print box, pick <strong>{{ printer }}</strong>. Do not pick My Print.
-    {% else %}Pick the label printer in the print box. Do not pick My Print. Set the printer name in Settings to show it here.{% endif %}
-    Set paper size {{ "%g"|format(size.w) }} x {{ "%g"|format(size.h) }} mm, margins None, scale 100%.
+  <section class="print-banner" aria-label="Print setup">
+    <div class="print-banner-title">Print setup</div>
+    <div class="print-setup">
+      <div><span>Printer</span><strong>{% if printer %}{{ printer }}{% else %}Choose the label printer{% endif %}</strong></div>
+      <div><span>Paper</span><strong>{{ "%g"|format(size.w) }} × {{ "%g"|format(size.h) }} mm</strong></div>
+      <div><span>Margins</span><strong>None</strong></div>
+      <div><span>Scale</span><strong>100%</strong></div>
+    </div>
+    {% if not printer %}<p class="print-reminder">Set your printer name in Settings to show it here.</p>{% endif %}
+    <p class="print-dialog-hint">The browser print dialog opens automatically for a new job. Use the reprint button to print again.</p>
   </div>
-  <div class="info">
-    <span>Job {{ job.id }}: {{ job.labels|length }} label{{ '' if job.labels|length == 1 else 's' }},
-      {{ job.first_ref }}{% if job.first_ref != job.last_ref %} to {{ job.last_ref }}{% endif %}{% if job.reprints %}, {{ job.reprints }} reprint{{ '' if job.reprints == 1 else 's' }}{% endif %}.
-      {% if job.status == 'Undone' %}<strong>This job was undone.</strong>{% endif %}</span>
-    <button type="button" class="btn primary" onclick="window.print()">Print again</button>
-    {% if job.status != 'Undone' %}<button type="button" class="btn danger" id="undo">Did not print? Undo this job</button>{% endif %}
-    <a class="btn ghost" href="/">Back to labels</a>
+  <div class="print-job-bar" aria-label="Print job details">
+    <div class="print-job-summary">
+      <strong>Job {{ job.id }}</strong>
+      <span>{{ job.labels|length }} label{{ '' if job.labels|length == 1 else 's' }}</span>
+      <span class="print-job-range">{{ job.first_ref }}{% if job.first_ref != job.last_ref %} to {{ job.last_ref }}{% endif %}</span>
+      {% if job.source_job_id %}<span>Reprint of job {{ job.source_job_id }}</span>{% endif %}
+      {% if job.reprints %}<span>{{ job.reprints }} reprint{{ '' if job.reprints == 1 else 's' }}</span>{% endif %}
+      {% if job.status == 'Undone' %}<strong class="undone-status">This job was undone. Start a new job to print these labels again.</strong>{% endif %}
+      <div class="print-job-label-refs"><strong>Label references:</strong>
+        {{ job.labels|map(attribute='ref')|join(', ') }}</div>
+      {% if job.status != 'Undone' %}
+      <fieldset class="reprint-picker">
+        <legend>Choose labels to reprint</legend>
+        <div class="reprint-picker-actions">
+          <span id="reprintSelectionCount" aria-live="polite">{{ job.labels|length }} selected</span>
+          <button type="button" class="link" id="selectAllReprint">Select all</button>
+          <button type="button" class="link" id="clearReprintSelection">Clear</button>
+        </div>
+        <div class="reprint-label-list" role="group" aria-label="Labels available to reprint">
+          {% for label in job.labels %}
+          <label><input type="checkbox" name="reprintRefs" value="{{ label.ref }}" checked> {{ label.ref }}</label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% endif %}
+    </div>
+    <div class="print-actions">
+      {% if job.status != 'Undone' %}
+      <button type="button" class="btn primary" id="reprintBtn">Reprint selected labels</button>
+      <button type="button" class="btn ghost" id="undo">Did not print? Undo job</button>
+      {% endif %}
+      <a class="btn ghost" href="/">Back to labels</a>
+    </div>
   </div>
 </div>
 <div class="sheet">
 {% for svg in labels %}{{ svg|safe }}
 {% endfor %}
 </div>
+<dialog id="undoDialog" aria-labelledby="undoTitle" aria-describedby="undoDescription">
+  <h2 id="undoTitle">Undo this print job?</h2>
+  <p id="undoDescription">This marks the job as not printed and makes its label numbers available again.</p>
+  <p class="undo-range"><strong>{{ job.labels|length }} label{{ '' if job.labels|length == 1 else 's' }}:</strong>
+    {{ job.first_ref }}{% if job.first_ref != job.last_ref %} to {{ job.last_ref }}{% endif %}</p>
+  <p id="undoError" class="msg err" role="alert"></p>
+  <div class="actions">
+    <button type="button" class="btn ghost" id="cancelUndo">Keep job</button>
+    <button type="button" class="btn danger" id="confirmUndo">Undo job</button>
+  </div>
+</dialog>
+<dialog id="reprintDialog" aria-labelledby="reprintTitle" aria-describedby="reprintDescription">
+  <form id="reprintForm">
+    <h2 id="reprintTitle">Record a reprint?</h2>
+    <p id="reprintDescription">A new job will be added to the print log and linked to job {{ job.id }}.</p>
+    <div class="row">
+      <label for="reprintUser">Your name</label>
+      <input id="reprintUser" type="text" maxlength="60" required value="{{ job.user or '' }}">
+    </div>
+    <p id="reprintError" class="msg err" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn ghost" id="cancelReprint">Cancel</button>
+      <button type="submit" class="btn primary" id="confirmReprint">Continue</button>
+    </div>
+  </form>
+</dialog>
+<p class="sr-only" id="printStatus" role="status" aria-live="polite"></p>
 <script>
-  const u = document.getElementById("undo");
-  if (u) u.onclick = async () => {
-    u.disabled = true;
-    const r = await fetch("/api/jobs/{{ job.id }}/undo", { method: "POST" });
-    if (r.ok) { location.reload(); } else { u.disabled = false; u.textContent = "Undo failed, try again"; }
+  const undoButton = document.getElementById("undo");
+  const undoDialog = document.getElementById("undoDialog");
+  const confirmUndo = document.getElementById("confirmUndo");
+  const undoError = document.getElementById("undoError");
+  const printStatus = document.getElementById("printStatus");
+  if (undoButton) undoButton.addEventListener("click", () => {
+    undoError.textContent = "";
+    undoDialog.showModal();
+  });
+  document.getElementById("cancelUndo").addEventListener("click", () => undoDialog.close());
+  if (confirmUndo) confirmUndo.addEventListener("click", async () => {
+    confirmUndo.disabled = true;
+    confirmUndo.textContent = "Undoing…";
+    undoError.textContent = "";
+    try {
+      const response = await fetch("/api/jobs/{{ job.id }}/undo", { method: "POST" });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Undo failed. Try again.");
+      location.reload();
+    } catch (error) {
+      undoError.textContent = error.message || "Undo failed. Try again.";
+      confirmUndo.disabled = false;
+      confirmUndo.textContent = "Undo job";
+    }
+  });
+  const reprintButton = document.getElementById("reprintBtn");
+  const reprintDialog = document.getElementById("reprintDialog");
+  const reprintForm = document.getElementById("reprintForm");
+  const reprintError = document.getElementById("reprintError");
+  const confirmReprint = document.getElementById("confirmReprint");
+  let confirmAll = false;
+  const reprintRefs = () => Array.from(document.querySelectorAll('input[name="reprintRefs"]:checked'))
+    .map((input) => input.value);
+  const selectionCount = document.getElementById("reprintSelectionCount");
+  const selectionInputs = Array.from(document.querySelectorAll('input[name="reprintRefs"]'));
+  const updateSelectionCount = () => {
+    if (selectionCount) selectionCount.textContent = `${reprintRefs().length} selected`;
   };
-  {% if job.status != 'Undone' %}
-  let seen = false;
-  try { seen = !!sessionStorage.getItem("printed-{{ job.id }}"); sessionStorage.setItem("printed-{{ job.id }}", "1"); } catch (e) {}
-  if (!seen) window.addEventListener("load", () => setTimeout(() => window.print(), 300));
+  selectionInputs.forEach((input) => input.addEventListener("change", updateSelectionCount));
+  const selectAllReprint = document.getElementById("selectAllReprint");
+  if (selectAllReprint) selectAllReprint.addEventListener("click", () => {
+    selectionInputs.forEach((input) => { input.checked = true; });
+    updateSelectionCount();
+  });
+  const clearReprintSelection = document.getElementById("clearReprintSelection");
+  if (clearReprintSelection) clearReprintSelection.addEventListener("click", () => {
+    selectionInputs.forEach((input) => { input.checked = false; });
+    updateSelectionCount();
+  });
+  if (reprintButton) reprintButton.addEventListener("click", () => {
+    if (!reprintRefs().length) {
+      reprintError.textContent = "Select at least one label to reprint.";
+      reprintDialog.showModal();
+      return;
+    }
+    confirmAll = false;
+    reprintError.textContent = "";
+    document.getElementById("reprintTitle").textContent = "Record a reprint?";
+    document.getElementById("reprintDescription").textContent =
+      `A new job with ${reprintRefs().length} selected label${reprintRefs().length === 1 ? "" : "s"} will be linked to job {{ job.id }}.`;
+    confirmReprint.textContent = "Continue";
+    reprintDialog.showModal();
+  });
+  document.getElementById("cancelReprint").addEventListener("click", () => reprintDialog.close());
+  if (reprintForm) reprintForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    confirmReprint.disabled = true;
+    reprintError.textContent = "";
+    try {
+      const response = await fetch("/api/jobs/{{ job.id }}/reprint", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user: document.getElementById("reprintUser").value.trim(),
+          refs: reprintRefs(),
+          ...(confirmAll ? { reprint: "all" } : {})
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 409 && result.needs_confirm) {
+        confirmAll = true;
+        document.getElementById("reprintTitle").textContent = "These labels are already printed";
+        document.getElementById("reprintDescription").textContent =
+          `${result.printed} of ${result.count} selected labels (${result.selected_summary}) already have print records. Confirm to create a reprint job.`;
+        confirmReprint.textContent = "Reprint selected labels";
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || "Reprint failed. Try again.");
+      location.href = result.print_url;
+    } catch (error) {
+      reprintError.textContent = error.message || "Reprint failed. Try again.";
+    } finally {
+      confirmReprint.disabled = false;
+    }
+  });
+  {% if auto_print %}
+  window.addEventListener("load", () => setTimeout(() => {
+    printStatus.textContent = "Opening the browser print dialog.";
+    window.print();
+  }, 300));
   {% endif %}
 </script>
 </body>

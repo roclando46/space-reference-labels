@@ -75,6 +75,13 @@ def create_app(db_path=None):
     def describe(site, bld, seqs):
         return ref_for(site, bld, seqs[0]) + (f" to {ref_for(site, bld, seqs[-1])}" if len(seqs) > 1 else "")
 
+    def describe_labels(labels):
+        refs = [lb["ref"] for lb in labels]
+        seqs = [lb["seq"] for lb in labels]
+        if len(seqs) < 2 or seqs[-1] - seqs[0] + 1 == len(seqs):
+            return refs[0] + (f" to {refs[-1]}" if len(refs) > 1 else "")
+        return ", ".join(refs)
+
     # ---------- pages ----------
     @app.get("/")
     def index():
@@ -85,10 +92,11 @@ def create_app(db_path=None):
         job = store.job(job_id)
         if not job:
             abort(404)
+        auto_print = request.args.get("initial") == "1" and store.claim_initial_print(job_id)
         size = store.size(job["size"])
         labels = [render_svg(lb["ref"], lb["url"], size["w"], size["h"]) for lb in job["labels"]]
         return render_template("print.html", job=job, size=size, labels=labels,
-                               printer=store.settings().get("label_printer", ""))
+                               printer=store.settings().get("label_printer", ""), auto_print=auto_print)
 
     # ---------- API ----------
     @app.get("/api/state")
@@ -185,7 +193,61 @@ def create_app(db_path=None):
         job_id = store.create_job(site, bld, job, labels, user, printer, size["name"], manual)
         if choice == "skip":
             store.set_skipped(job_id, len(seqs) - len(todo))
-        return jsonify(job_id=job_id, count=len(labels), print_url=f"/print/{job_id}")
+        return jsonify(job_id=job_id, count=len(labels), print_url=f"/print/{job_id}?initial=1")
+
+    @app.post("/api/jobs/<int:job_id>/reprint")
+    def reprint_job(job_id):
+        source = store.job(job_id)
+        if not source:
+            abort(404)
+        if source["status"] == "Undone":
+            raise DataError("This job was undone. Start a new job from the labels page to confirm and log the print.")
+
+        data = body()
+        user = str(data.get("user", "")).strip()[:60]
+        if not user:
+            raise DataError("Enter your name so the print log shows who printed.")
+
+        labels_by_ref = {lb["ref"].upper(): lb for lb in source["labels"]}
+        requested_refs = data.get("refs")
+        if requested_refs is None:
+            labels = source["labels"]
+        else:
+            if not isinstance(requested_refs, list) or not requested_refs:
+                raise DataError("Choose at least one label from this job to reprint.")
+            normalized_refs = []
+            for ref in requested_refs:
+                if not isinstance(ref, str):
+                    raise DataError("Choose labels from this job to reprint.")
+                normalized_refs.append(ref.strip().upper())
+            if any(ref not in labels_by_ref for ref in normalized_refs):
+                raise DataError("Choose labels from this job to reprint.")
+            selected_refs = set(normalized_refs)
+            labels = [lb for lb in source["labels"] if lb["ref"].upper() in selected_refs]
+        if not labels:
+            raise DataError("Choose at least one label from this job to reprint.")
+
+        seqs = [lb["seq"] for lb in labels]
+        done = store.print_counts(source["site"], source["bld"], seqs)
+        choice = data.get("reprint")
+        if done and choice not in ("all", "skip"):
+            return jsonify(error="Some labels in this job are already printed. Confirm the reprint first.",
+                           needs_confirm=True, count=len(labels), printed=len(done),
+                           selected_summary=describe_labels(labels),
+                           printed_summary=describe_labels([lb for lb in labels if lb["seq"] in done])), 409
+
+        todo = [lb for lb in labels if not (choice == "skip" and lb["seq"] in done)]
+        if not todo:
+            raise DataError("Every label in this job is already printed, so nothing is left to print.")
+
+        settings = store.settings()
+        printer = settings.get("label_printer", "") or source["printer"] or "Chosen in print box"
+        repeated_labels = [(lb["seq"], lb["ref"], lb["url"], True) for lb in todo]
+        new_job_id = store.create_job(source["site"], source["bld"], "Reprint", repeated_labels,
+                                      user, printer, source["size"], source_job_id=job_id)
+        if choice == "skip":
+            store.set_skipped(new_job_id, len(labels) - len(todo))
+        return jsonify(job_id=new_job_id, count=len(todo), print_url=f"/print/{new_job_id}?initial=1")
 
     @app.post("/api/jobs/<int:job_id>/undo")
     def undo(job_id):

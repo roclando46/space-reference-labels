@@ -21,14 +21,19 @@
 
     <div class="row">
       <label for="site">Site</label>
-      <select id="site"></select>
+      <select id="site" aria-describedby="siteError"></select>
+      <span class="field-error" id="siteError" hidden></span>
     </div>
     <div class="row">
       <label for="bld">Building</label>
-      <select id="bld"></select>
+      <select id="bld" aria-describedby="bldError"></select>
+      <span class="field-error" id="bldError" hidden></span>
     </div>
     <button type="button" class="link" id="btnNewSite">Add a new site or building</button>
-    <p class="hint" id="lastUsed"></p>
+    <div class="next-step">
+      <p class="hint" id="lastUsed" role="status" aria-live="polite"></p>
+      <button type="button" class="btn ghost compact" id="btnNextRange">Use next 100</button>
+    </div>
 
     <fieldset class="row">
       <legend>What to print</legend>
@@ -40,12 +45,13 @@
     </fieldset>
 
     <div id="rangeBox" class="pair">
-      <div class="row"><label for="from">From</label><input id="from" type="number" min="1" max="99999" inputmode="numeric"></div>
-      <div class="row" id="toRow"><label for="to">To</label><input id="to" type="number" min="1" max="99999" inputmode="numeric"></div>
+      <div class="row"><label for="from">From</label><input id="from" type="number" min="1" max="99999" inputmode="numeric" aria-describedby="fromError"><span class="field-error" id="fromError" hidden></span></div>
+      <div class="row" id="toRow"><label for="to">To</label><input id="to" type="number" min="1" max="99999" inputmode="numeric" aria-describedby="toError"><span class="field-error" id="toError" hidden></span></div>
     </div>
     <div id="repBox" class="row" hidden>
       <label for="ref">Space ref to replace</label>
-      <input id="ref" type="text" autocomplete="off" spellcheck="false">
+      <input id="ref" type="text" autocomplete="off" spellcheck="false" aria-describedby="refError">
+      <span class="field-error" id="refError" hidden></span>
     </div>
 
     <div class="row">
@@ -56,14 +62,15 @@
     <div id="manualWrap">
       <label class="check"><input type="checkbox" id="manualOn"> Use a manual QR URL for this label</label>
       <div id="manualBox" hidden>
-        <div class="row"><label for="manualUrl">Manual QR URL (must contain the space ref)</label><input id="manualUrl" type="url" spellcheck="false"></div>
-        <div class="row"><label for="manualSrc">Source of the change, for example Estates ticket 1234</label><input id="manualSrc" type="text"></div>
+        <div class="row"><label for="manualUrl">Manual QR URL (must contain the space ref)</label><input id="manualUrl" type="url" spellcheck="false" aria-describedby="manualUrlError"><span class="field-error" id="manualUrlError" hidden></span></div>
+        <div class="row"><label for="manualSrc">Source of the change, for example Estates ticket 1234</label><input id="manualSrc" type="text" aria-describedby="manualSrcError"><span class="field-error" id="manualSrcError" hidden></span></div>
       </div>
     </div>
 
     <div class="row">
       <label for="user">Your name</label>
-      <input id="user" type="text" autocomplete="name">
+      <input id="user" type="text" autocomplete="name" aria-describedby="userError">
+      <span class="field-error" id="userError" hidden></span>
     </div>
 
     <p class="msg" id="msg" role="status" aria-live="polite"></p>
@@ -75,6 +82,12 @@
     <h2 id="h-preview">Preview</h2>
     <div class="preview" id="preview"><p class="hint">Pick a site and building.</p></div>
     <p class="url" id="previewUrl"></p>
+    <div class="job-summary" id="jobSummary" aria-live="polite" aria-atomic="true">
+      <strong id="jobCount"></strong>
+      <span id="jobRange"></span>
+      <span id="jobSize"></span>
+      <span id="jobPrinter"></span>
+    </div>
     <p class="hint" id="previewInfo"></p>
 
     <h2 class="sub">Recent labels for this building</h2>

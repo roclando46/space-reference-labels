@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS labels (
 CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, user TEXT, printer TEXT, size TEXT,
     site TEXT, bld TEXT, job_type TEXT, first_ref TEXT, last_ref TEXT, count INTEGER,
-    reprints INTEGER, skipped INTEGER, status TEXT NOT NULL DEFAULT 'Sent', undone_at TEXT);
+    reprints INTEGER, skipped INTEGER, status TEXT NOT NULL DEFAULT 'Sent', undone_at TEXT,
+    source_job_id INTEGER REFERENCES jobs(id), initial_print_opened INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS prints (
     job_id INTEGER NOT NULL REFERENCES jobs(id), site TEXT NOT NULL, bld TEXT NOT NULL,
     seq INTEGER NOT NULL, ref TEXT NOT NULL, url TEXT NOT NULL, reprint INTEGER NOT NULL);
@@ -61,6 +62,11 @@ class Store:
         self.path = path
         with self.conn() as c:
             c.executescript(SCHEMA)
+            job_columns = {r["name"] for r in c.execute("PRAGMA table_info(jobs)")}
+            if "source_job_id" not in job_columns:
+                c.execute("ALTER TABLE jobs ADD COLUMN source_job_id INTEGER REFERENCES jobs(id)")
+            if "initial_print_opened" not in job_columns:
+                c.execute("ALTER TABLE jobs ADD COLUMN initial_print_opened INTEGER NOT NULL DEFAULT 0")
             for k, v in DEFAULTS.items():
                 c.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
             if not c.execute("SELECT 1 FROM sites").fetchone():
@@ -209,14 +215,20 @@ class Store:
         return [dict(r) for r in rows]
 
     # ---------- jobs ----------
-    def create_job(self, site, bld, job_type, labels, user, printer, size_name, manual=None):
+    def create_job(self, site, bld, job_type, labels, user, printer, size_name, manual=None,
+                   source_job_id=None):
         """labels: list of (seq, ref, url, is_reprint). manual: (seq, url, source) or None."""
         reprints = sum(1 for lb in labels if lb[3])
         with self.conn() as c:
+            if source_job_id is not None:
+                source = c.execute("SELECT status FROM jobs WHERE id = ?", (source_job_id,)).fetchone()
+                if not source or source["status"] == "Undone":
+                    raise DataError("This job was undone. Start a new job from the labels page to confirm and log the print.")
             cur = c.execute(
-                "INSERT INTO jobs (at, user, printer, size, site, bld, job_type, first_ref, last_ref, count, reprints, skipped) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
-                (now(), user, printer, size_name, site, bld, job_type, labels[0][1], labels[-1][1], len(labels), reprints))
+                "INSERT INTO jobs (at, user, printer, size, site, bld, job_type, first_ref, last_ref, count, reprints, skipped, source_job_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
+                (now(), user, printer, size_name, site, bld, job_type, labels[0][1], labels[-1][1],
+                 len(labels), reprints, source_job_id))
             job_id = cur.lastrowid
             c.executemany("INSERT INTO prints VALUES (?, ?, ?, ?, ?, ?, ?)",
                           [(job_id, site, bld, s, ref, url, int(rp)) for s, ref, url, rp in labels])
@@ -237,7 +249,8 @@ class Store:
             if not j:
                 return None
             j = dict(j)
-            j["labels"] = [dict(r) for r in c.execute("SELECT seq, ref, url, reprint FROM prints WHERE job_id = ? ORDER BY rowid", (job_id,))]
+            j["labels"] = [dict(r) for r in c.execute(
+                "SELECT seq, ref, url, reprint FROM prints WHERE job_id = ? ORDER BY seq, rowid", (job_id,))]
         return j
 
     def undo_job(self, job_id):
@@ -246,10 +259,24 @@ class Store:
             if not r.rowcount:
                 raise DataError("That job is already undone or does not exist.")
 
+    def claim_initial_print(self, job_id):
+        """Allow the first-job print dialog to open at most once across browsers."""
+        with self.conn() as c:
+            result = c.execute(
+                "UPDATE jobs SET initial_print_opened = 1 WHERE id = ? AND initial_print_opened = 0",
+                (job_id,))
+            return result.rowcount == 1
+
     def jobs(self, limit=None):
         q = "SELECT * FROM jobs ORDER BY id DESC" + (" LIMIT ?" if limit else "")
         with self.conn() as c:
-            return [dict(r) for r in c.execute(q, (limit,) if limit else ())]
+            jobs = [dict(r) for r in c.execute(q, (limit,) if limit else ())]
+            label_refs = {}
+            for row in c.execute("SELECT job_id, seq, ref FROM prints ORDER BY job_id, seq, rowid"):
+                label_refs.setdefault(row["job_id"], []).append(row["ref"])
+        for job in jobs:
+            job["label_refs"] = label_refs.get(job["id"], [])
+        return jobs
 
     def building_rows(self, site, bld):
         """One row per label ever printed or given a manual URL, for the Excel export."""

@@ -14,7 +14,8 @@ BUILDING_HEADERS = ["Space ref", "Sequence", "QR URL", "Manual QR URL", "Manual 
                     "Print count", "First printed", "Last printed", "Printed by", "Printer", "Notes"]
 BUILDING_WIDTHS = [14, 10, 40, 40, 24, 12, 11, 18, 18, 16, 26, 30]
 LOG_HEADERS = ["Job", "When", "User", "Printer", "Label size", "Site", "Building", "First ref", "Last ref",
-               "Labels", "Job type", "Reprints", "Skipped", "Status", "Undone at"]
+               "Labels", "Job type", "Reprints", "Skipped", "Status", "Undone at", "Reprint of",
+               "Label references"]
 
 
 def _when(v):
@@ -82,10 +83,11 @@ def build_workbook(store):
                         cell.number_format = "dd/mm/yyyy hh:mm"
 
     lg = wb.create_sheet("Print Log")
-    _header(lg, LOG_HEADERS, [7, 18, 16, 26, 18, 7, 9, 14, 14, 8, 12, 9, 9, 9, 18])
+    _header(lg, LOG_HEADERS, [7, 18, 16, 26, 18, 7, 9, 14, 14, 8, 12, 9, 9, 9, 18, 12, 60])
     for i, j in enumerate(reversed(store.jobs()), start=2):
         vals = [j["id"], _when(j["at"]), j["user"], j["printer"], j["size"], j["site"], j["bld"], j["first_ref"],
-                j["last_ref"], j["count"], j["job_type"], j["reprints"], j["skipped"], j["status"], _when(j["undone_at"])]
+                j["last_ref"], j["count"], j["job_type"], j["reprints"], j["skipped"], j["status"],
+                _when(j["undone_at"]), j["source_job_id"], ", ".join(j["label_refs"])]
         for c, v in enumerate(vals, start=1):
             cell = lg.cell(i, c, v)
             if c in (2, 15) and v:
