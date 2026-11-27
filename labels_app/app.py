@@ -192,7 +192,7 @@ def create_app(db_path=None):
             labels.append((n, ref, url, n in done))
         job_id = store.create_job(site, bld, job, labels, user, printer, size["name"], manual)
         if choice == "skip":
-            store.set_skipped(job_id, len(seqs) - len(todo))
+            store.set_skipped(job_id, [ref_for(site, bld, n) for n in seqs if n not in todo])
         return jsonify(job_id=job_id, count=len(labels), print_url=f"/print/{job_id}?initial=1")
 
     @app.post("/api/jobs/<int:job_id>/reprint")
@@ -246,7 +246,8 @@ def create_app(db_path=None):
         new_job_id = store.create_job(source["site"], source["bld"], "Reprint", repeated_labels,
                                       user, printer, source["size"], source_job_id=job_id)
         if choice == "skip":
-            store.set_skipped(new_job_id, len(labels) - len(todo))
+            skipped_refs = [lb["ref"] for lb in labels if lb["seq"] in done]
+            store.set_skipped(new_job_id, skipped_refs)
         return jsonify(job_id=new_job_id, count=len(todo), print_url=f"/print/{new_job_id}?initial=1")
 
     @app.post("/api/jobs/<int:job_id>/undo")

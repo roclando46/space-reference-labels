@@ -1,4 +1,5 @@
 import io
+import sqlite3
 
 import pytest
 from openpyxl import load_workbook
@@ -88,6 +89,7 @@ def test_reprint_creates_a_linked_job_and_is_in_excel_log(client):
     jobs = client.get("/api/jobs").get_json()["jobs"]
     assert jobs[0]["source_job_id"] == original_id
     assert jobs[0]["label_refs"] == ["ST05000001", "ST05000002", "ST05000003"]
+    assert jobs[0]["skipped_refs"] == []
     page = client.get(result.get_json()["print_url"]).get_data(as_text=True)
     assert f"Reprint of job {original_id}" in page
     assert "ST05000001, ST05000002, ST05000003" in page
@@ -155,12 +157,17 @@ def test_exact_label_references_include_partial_jobs_in_api_and_excel(client):
     recent_job = client.get("/api/jobs").get_json()["jobs"][0]
     assert recent_job["id"] == partial_id
     assert recent_job["label_refs"] == ["ST05000004", "ST05000005"]
+    assert recent_job["skipped"] == 2
+    assert recent_job["skipped_refs"] == ["ST05000002", "ST05000003"]
+    assert client.application.config["STORE"].job(partial_id)["skipped_refs"] == [
+        "ST05000002", "ST05000003"]
     page = client.get(f"/print/{partial_id}").get_data(as_text=True)
     assert "ST05000004, ST05000005" in page
 
     wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
     log = wb["Print Log"]
     assert log["Q3"].value == "ST05000004, ST05000005"
+    assert log["R3"].value == "ST05000002, ST05000003"
 
 
 def test_undone_job_reprint_must_use_the_normal_print_flow(client):
@@ -240,6 +247,29 @@ def test_excel_export(client):
     ws = wb["ST-050"]
     assert ws["A2"].value == "ST05000001" and ws["C2"].value == "https://essentia.com/ST05000001"
     assert wb["Print Log"]["H2"].value == "ST05000001"
+
+
+def test_existing_partial_jobs_migrate_without_inventing_skipped_refs(tmp_path):
+    db_path = tmp_path / "legacy.db"
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("""CREATE TABLE jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, user TEXT, printer TEXT, size TEXT,
+            site TEXT, bld TEXT, job_type TEXT, first_ref TEXT, last_ref TEXT, count INTEGER,
+            reprints INTEGER, skipped INTEGER, status TEXT NOT NULL DEFAULT 'Sent', undone_at TEXT,
+            source_job_id INTEGER REFERENCES jobs(id), initial_print_opened INTEGER NOT NULL DEFAULT 0)""")
+        conn.execute(
+            "INSERT INTO jobs (at, user, site, bld, first_ref, last_ref, count, skipped) "
+            "VALUES ('2026-01-01 12:00:00', 'Tester', 'ST', '050', 'ST05000003', "
+            "'ST05000003', 1, 2)")
+
+    app = create_app(str(db_path))
+    client = app.test_client()
+    old_job = client.get("/api/jobs").get_json()["jobs"][0]
+    assert old_job["skipped"] == 2
+    assert old_job["skipped_refs"] == []
+
+    wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
+    assert wb["Print Log"]["R2"].value == "References unavailable for this older job"
 
 
 def test_svg_scales_to_other_sizes():

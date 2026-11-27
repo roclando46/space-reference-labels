@@ -21,7 +21,8 @@ CREATE TABLE IF NOT EXISTS jobs (
     id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, user TEXT, printer TEXT, size TEXT,
     site TEXT, bld TEXT, job_type TEXT, first_ref TEXT, last_ref TEXT, count INTEGER,
     reprints INTEGER, skipped INTEGER, status TEXT NOT NULL DEFAULT 'Sent', undone_at TEXT,
-    source_job_id INTEGER REFERENCES jobs(id), initial_print_opened INTEGER NOT NULL DEFAULT 0);
+    source_job_id INTEGER REFERENCES jobs(id), initial_print_opened INTEGER NOT NULL DEFAULT 0,
+    skipped_refs TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS prints (
     job_id INTEGER NOT NULL REFERENCES jobs(id), site TEXT NOT NULL, bld TEXT NOT NULL,
     seq INTEGER NOT NULL, ref TEXT NOT NULL, url TEXT NOT NULL, reprint INTEGER NOT NULL);
@@ -67,6 +68,8 @@ class Store:
                 c.execute("ALTER TABLE jobs ADD COLUMN source_job_id INTEGER REFERENCES jobs(id)")
             if "initial_print_opened" not in job_columns:
                 c.execute("ALTER TABLE jobs ADD COLUMN initial_print_opened INTEGER NOT NULL DEFAULT 0")
+            if "skipped_refs" not in job_columns:
+                c.execute("ALTER TABLE jobs ADD COLUMN skipped_refs TEXT NOT NULL DEFAULT '[]'")
             for k, v in DEFAULTS.items():
                 c.execute("INSERT OR IGNORE INTO settings VALUES (?, ?)", (k, v))
             if not c.execute("SELECT 1 FROM sites").fetchone():
@@ -239,9 +242,11 @@ class Store:
                           "manual_src = excluded.manual_src", (site, bld, seq, url, src))
         return job_id
 
-    def set_skipped(self, job_id, skipped):
+    def set_skipped(self, job_id, skipped_refs):
+        skipped_refs = list(skipped_refs)
         with self.conn() as c:
-            c.execute("UPDATE jobs SET skipped = ? WHERE id = ?", (skipped, job_id))
+            c.execute("UPDATE jobs SET skipped = ?, skipped_refs = ? WHERE id = ?",
+                      (len(skipped_refs), json.dumps(skipped_refs), job_id))
 
     def job(self, job_id):
         with self.conn() as c:
@@ -249,6 +254,7 @@ class Store:
             if not j:
                 return None
             j = dict(j)
+            j["skipped_refs"] = json.loads(j["skipped_refs"] or "[]")
             j["labels"] = [dict(r) for r in c.execute(
                 "SELECT seq, ref, url, reprint FROM prints WHERE job_id = ? ORDER BY seq, rowid", (job_id,))]
         return j
@@ -272,10 +278,12 @@ class Store:
         with self.conn() as c:
             jobs = [dict(r) for r in c.execute(q, (limit,) if limit else ())]
             label_refs = {}
+            skipped_refs = {}
             for row in c.execute("SELECT job_id, seq, ref FROM prints ORDER BY job_id, seq, rowid"):
                 label_refs.setdefault(row["job_id"], []).append(row["ref"])
         for job in jobs:
             job["label_refs"] = label_refs.get(job["id"], [])
+            job["skipped_refs"] = json.loads(job["skipped_refs"] or "[]")
         return jobs
 
     def building_rows(self, site, bld):

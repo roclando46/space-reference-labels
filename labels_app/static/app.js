@@ -290,7 +290,15 @@ async function loadJobs() {
   tb.innerHTML = "";
   for (const j of jobs.slice(0, 8)) {
     const tr = tb.insertRow();
-    const labelDescription = `${j.label_refs.join(", ")} (${j.count})`;
+    const skippedDetail = j.skipped
+      ? j.skipped_refs.length < j.skipped
+        ? ` — Skipped: ${j.skipped_refs.length
+          ? `${j.skipped_refs.join(", ")} (some references unavailable)`
+          : "references unavailable for this older job"}`
+        : ` — Skipped: ${j.skipped_refs.join(", ")}`
+      : "";
+    const labelDescription = `${j.label_refs.join(", ")} (${j.count})` +
+      skippedDetail;
     const reprintDescription = j.source_job_id ? ` — reprint of job ${j.source_job_id}` : "";
     [fmtWhen(j.at), `${labelDescription}${reprintDescription}`, j.user, j.status].forEach((v, i) => {
       const c = tr.insertCell(); c.textContent = v; if (j.status === "Undone" && i < 2) c.className = "undone";
