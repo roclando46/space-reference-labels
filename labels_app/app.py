@@ -119,6 +119,10 @@ def create_app(db_path=None):
         if request.path.startswith("/api/") or request.path.startswith("/auth/"):
             return jsonify(error=message), status
         if status == 401:
+            # Replit probes "/" at startup and requires HTTP 200. Only render
+            # the public sign-in form here; protected data still requires auth.
+            if request.path == "/":
+                return render_template("login.html", next_url="/")
             target = request.full_path.rstrip("?")
             return redirect(url_for("login", next=target))
         return make_response(render_template("auth_unavailable.html", message=message), status)

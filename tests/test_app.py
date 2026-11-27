@@ -95,7 +95,14 @@ def test_database_validation_rejects_corrupt_backup_and_restore_wont_overwrite(t
 
 def test_anonymous_requests_cannot_read_pages_api_or_exports(anonymous_client, client):
     job_id = job(client, to=1).get_json()["job_id"]
-    for path in ("/", f"/print/{job_id}", "/export.xlsx"):
+    homepage = anonymous_client.get("/")
+    assert homepage.status_code == 200
+    assert b"verified NHSmail address" in homepage.data
+    assert b'data-auth-page="login"' in homepage.data
+    assert b'data-auth-page="app"' not in homepage.data
+    assert homepage.headers["Cache-Control"] == "no-store, private"
+
+    for path in (f"/print/{job_id}", "/export.xlsx"):
         response = anonymous_client.get(path)
         assert response.status_code == 302
         assert response.headers["Location"].startswith("/login?next=")
