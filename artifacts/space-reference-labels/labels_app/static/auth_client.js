@@ -57,8 +57,13 @@
       return;
     }
     try {
+      if (authEntryPage && !window.__internal_ClerkUICtor) {
+        setStatus("The sign-in form did not load. Check your connection and reload.", true);
+        return;
+      }
       await Clerk.load({
         ...(settings.proxyUrl ? { proxyUrl: settings.proxyUrl } : {}),
+        ...(authEntryPage ? { ui: { ClerkUI: window.__internal_ClerkUICtor } } : {}),
         signInUrl: settings.signInUrl,
         signUpUrl: settings.signUpUrl
       });

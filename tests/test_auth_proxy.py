@@ -3,6 +3,24 @@ import pytest
 from html.parser import HTMLParser
 
 from labels_app import create_app
+from labels_app.app import CLERK_JS_VERSION, CLERK_UI_VERSION
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_auth_pages_load_supported_sdk_and_separate_ui(production_proxy, live):
+    app = production_proxy.application
+    app.testing = True
+    app.config.update(
+        AUTH_TESTING_ENABLED=True,
+        CLERK_LIVE=live,
+        CLERK_FAPI_HOST="synthetic.clerk.accounts.dev",
+    )
+    prefix = "/api/__clerk" if live else "https://synthetic.clerk.accounts.dev"
+    for path in ("/login", "/sign-up"):
+        html = production_proxy.get(path).get_data(as_text=True)
+        assert f'{prefix}/npm/@clerk/clerk-js@{CLERK_JS_VERSION}/dist/clerk.browser.js' in html
+        assert f'{prefix}/npm/@clerk/ui@{CLERK_UI_VERSION}/dist/ui.browser.js' in html
+        assert "clerk-js@5/" not in html
 
 
 @pytest.mark.parametrize("template", ["login.html", "index.html", "print.html"])
@@ -23,7 +41,7 @@ def test_clerk_bootstrap_receives_proxy_before_async_sdk_starts(production_proxy
         html = app.jinja_env.get_template(template).render(
             clerk_publishable_key="synthetic-public-key",
             clerk_proxy_url="https://labels.example.org/api/__clerk",
-            clerk_script_url="/api/__clerk/npm/@clerk/clerk-js@6.48.1/dist/clerk.browser.js",
+            clerk_script_url="/api/__clerk/npm/@clerk/clerk-js@6.48.0/dist/clerk.browser.js",
             next_url="/",
             labels=[],
             job={"id": 1, "labels": [], "first_ref": "TEST", "last_ref": "TEST"},

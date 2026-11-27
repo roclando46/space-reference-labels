@@ -20,3 +20,9 @@ For the legacy browser SDK, supply the proxy at script bootstrap, not only in th
 **Why:** The asynchronously loaded SDK can contact its direct Clerk hostname before the app's load handler runs, leaving the form blank or delayed despite healthy proxy endpoints.
 
 **How to apply:** Keep the same server-resolved proxy URL on the SDK script's `data-clerk-proxy-url` attribute and the client load settings across login, main and print pages. Verify browser requests, not just HTTP availability.
+
+When upgrading the legacy script-based app to ClerkJS 6, load its independently versioned UI bundle and pass its constructor to `Clerk.load`.
+
+**Why:** ClerkJS 5 can render a form while the provider rejects actual registration as outdated. Simply changing to version 6 leaves prebuilt forms unavailable because UI is now separate.
+
+**How to apply:** Follow Clerk's current JavaScript quickstart for the UI constructor, preserve the production proxy for both bundles, and test a synthetic submission rather than only inspecting an empty form.

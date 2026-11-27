@@ -30,7 +30,8 @@ from .excel import build_workbook
 from .label_svg import label_info, render_svg
 
 JOB_TYPES = ("Range", "Single new", "Replacement")
-CLERK_JS_VERSION = "6.48.1"
+CLERK_JS_VERSION = "6.48.0"
+CLERK_UI_VERSION = "1.46.0"
 
 
 def create_app(db_path=None):
@@ -81,10 +82,15 @@ def create_app(db_path=None):
             script_url = f"https://{fapi_host}/npm/@clerk/clerk-js@{CLERK_JS_VERSION}/dist/clerk.browser.js"
         else:
             script_url = ""
+        ui_script_url = (
+            f"{CLERK_PROXY_PATH if live else f'https://{fapi_host}'}/npm/@clerk/ui@{CLERK_UI_VERSION}/dist/ui.browser.js"
+            if live or fapi_host else ""
+        )
         return {
             "clerk_publishable_key": app.config["CLERK_PUBLISHABLE_KEY"] or "",
             "clerk_script_url": script_url,
             "clerk_proxy_url": proxy_url,
+            "clerk_ui_script_url": ui_script_url,
         }
 
     def auth_is_configured():

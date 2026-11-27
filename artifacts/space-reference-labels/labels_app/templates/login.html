@@ -34,6 +34,7 @@
           data-clerk-proxy-url="{{ clerk_proxy_url }}"
           data-clerk-publishable-key="{{ clerk_publishable_key }}"
           src="{{ clerk_script_url }}" type="text/javascript"></script>
+  <script src="{{ clerk_ui_script_url }}" crossorigin="anonymous" defer></script>
   <script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
 </body>
 </html>
