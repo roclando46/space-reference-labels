@@ -1,27 +1,47 @@
-# Running this app on Replit
+# Space Reference Labels
 
-## Start the app
+The existing Python Flask app has been preserved in the multi-artifact workspace.
+This task only ports the app; the project overview slides are separate work.
 
-Use the **Start application** workflow. It runs:
+## Run and test
 
-```sh
-python -m labels_app --host 0.0.0.0 --port 5000
-```
+- Start **artifacts/space-reference-labels: web** in Workflows. Its managed service
+  runs `bash scripts/start-labels.sh` with the allocated `PORT`.
+- Local CLI: `python -m labels_app --port 8080`.
+- Tests: `python -m pytest tests`.
+- Python dependencies: `requirements.txt`, also tracked by `pyproject.toml`.
+- Original Python source, templates, scripts, and styles live in
+  `artifacts/space-reference-labels/labels_app`. The root `labels_app` symlink
+  preserves the existing CLI and imports.
 
-The app is served on port 5000 for the Replit preview. For local development, see the commands in `README.md`.
+## Data and routing
 
-## Data
+The app still uses SQLite. Do not push the scaffold's PostgreSQL schema or replace
+SQLite. `labels.db` in the workspace root remains the default; `LABELS_DB` overrides
+it. On first migrated startup only, if no active database or override exists, the
+launcher creates a validated, non-overwriting copy of `.migration-backup/labels.db`.
+It never overwrites or deletes the original database or backups.
 
-The app uses `labels.db` in the project root by default. Keep this database backed up; do not delete or replace it when restarting the workflow. To use another database file, set `LABELS_DB`.
+Keep the Reserved VM hosting setting: local SQLite must not be put behind multiple
+autoscaled instances. Local data is not a durable deployment backup; the existing
+backup/restore procedures in `README.md` still apply.
 
-Create a consistent backup without stopping the app with `python -m labels_app.backup backup labels.db backups/labels-YYYY-MM-DD.db` (make the `backups` folder first). Validate it with `python -m labels_app.backup verify <backup-file>`. For recovery, use `python -m labels_app.backup restore-copy <backup-file> labels-restored.db`, verify the restored copy, then stop the app and follow the replacement steps in `README.md`. Restore commands never overwrite an existing database file.
+The web artifact serves Flask at `/`, including its `/api`, `/auth`, `/static`,
+`/print`, and `/export.xlsx` routes. The unused Express scaffold only owns its
+existing `/api/healthz` endpoint so it cannot intercept the Flask APIs or Clerk
+proxy. The scaffold packages remain available for future work, not for this app's
+data.
 
-## Access
+## Access and publishing constraints
 
-The app requires Clerk sign-in. Only a verified email address ending exactly in `@nhs.net` is authorized. The server applies this check to all label pages, APIs, print-job pages, and Excel exports. An unauthenticated visitor is redirected to sign-in; direct API or workbook requests are not public.
+Preserve Clerk sign-in, verified exact `@nhs.net` email authorization, and the
+existing same-origin production Clerk proxy. This is not NHS single sign-on or
+proof of Trust membership. Confirm the permitted scope before wider sharing.
 
-This permits any verified `@nhs.net` account; it is not NHS single sign-on and does not prove Trust membership. Review that access scope with the Trust before sharing the preview or publishing. Keep the app behind HTTPS.
+Credentials remain in Secrets. Production requires `CLERK_AUTHORIZED_PARTIES` with
+the exact approved HTTPS origin; the existing production setting is retained.
+Keep the anonymous-safe root response at HTTP 200 when auth is configured, without
+exposing label data. Missing auth configuration must still fail closed.
 
-The sign-in email is processed by the Replit-managed Clerk service for verification; it is not stored in the local database or written to app logs. Obtain the Trust's privacy/security approval before wider sharing.
-
-Replit-managed Clerk credentials are stored in Secrets as `CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY`. For a published or separately hosted deployment, set `CLERK_AUTHORIZED_PARTIES` to its exact origin (or comma-separated origins, with no paths); the server fails closed when credentials or allowed origins are missing. Production Clerk frontend requests use the same-origin `/api/__clerk` proxy, which forwards only to Clerk's fixed Frontend API host.
+Backup/restore CLI, SVG labels, Excel workbooks, label dimensions, print/reprint,
+undo, and job history are unchanged. Do not publish as part of the port.

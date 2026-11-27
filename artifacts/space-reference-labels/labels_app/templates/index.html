@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Reference Labels</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body data-auth-page="app">
+<header class="top">
+  <h1>Space Reference Labels</h1>
+  <nav>
+    <button type="button" class="btn ghost" id="btnSettings">Settings</button>
+    <a class="btn ghost" href="/export.xlsx" id="btnExport">Export to Excel</a>
+    <button type="button" class="btn ghost" id="btnSignOut">Sign out</button>
+  </nav>
+</header>
+
+<main class="layout">
+  <section class="card" aria-labelledby="h-job">
+    <h2 id="h-job">Print labels</h2>
+
+    <div class="row">
+      <label for="site">Site</label>
+      <select id="site" aria-describedby="siteError"></select>
+      <span class="field-error" id="siteError" hidden></span>
+    </div>
+    <div class="row">
+      <label for="bld">Building</label>
+      <select id="bld" aria-describedby="bldError"></select>
+      <span class="field-error" id="bldError" hidden></span>
+    </div>
+    <button type="button" class="link" id="btnNewSite">Add a new site or building</button>
+    <div class="next-step">
+      <p class="hint" id="lastUsed" role="status" aria-live="polite"></p>
+      <button type="button" class="btn ghost compact" id="btnNextRange">Use next 100</button>
+    </div>
+
+    <fieldset class="row">
+      <legend>What to print</legend>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="job" value="Range" checked> Range</label>
+        <label><input type="radio" name="job" value="Single new"> Single new</label>
+        <label><input type="radio" name="job" value="Replacement"> Replacement</label>
+      </div>
+    </fieldset>
+
+    <div id="rangeBox" class="pair">
+      <div class="row"><label for="from">From</label><input id="from" type="number" min="1" max="99999" inputmode="numeric" aria-describedby="fromError"><span class="field-error" id="fromError" hidden></span></div>
+      <div class="row" id="toRow"><label for="to">To</label><input id="to" type="number" min="1" max="99999" inputmode="numeric" aria-describedby="toError"><span class="field-error" id="toError" hidden></span></div>
+    </div>
+    <div id="repBox" class="row" hidden>
+      <label for="ref">Space ref to replace</label>
+      <input id="ref" type="text" autocomplete="off" spellcheck="false" aria-describedby="refError">
+      <span class="field-error" id="refError" hidden></span>
+    </div>
+
+    <div class="row">
+      <label for="size">Label size</label>
+      <select id="size"></select>
+    </div>
+
+    <div id="manualWrap">
+      <label class="check"><input type="checkbox" id="manualOn"> Use a manual QR URL for this label</label>
+      <div id="manualBox" hidden>
+        <div class="row"><label for="manualUrl">Manual QR URL (must contain the space ref)</label><input id="manualUrl" type="url" spellcheck="false" aria-describedby="manualUrlError"><span class="field-error" id="manualUrlError" hidden></span></div>
+        <div class="row"><label for="manualSrc">Source of the change, for example Estates ticket 1234</label><input id="manualSrc" type="text" aria-describedby="manualSrcError"><span class="field-error" id="manualSrcError" hidden></span></div>
+      </div>
+    </div>
+
+    <div class="row">
+      <label for="user">Your name</label>
+      <input id="user" type="text" autocomplete="name" aria-describedby="userError">
+      <span class="field-error" id="userError" hidden></span>
+    </div>
+
+    <p class="msg" id="msg" role="status" aria-live="polite"></p>
+    <button type="button" class="btn primary wide" id="btnPrint">Print</button>
+    <p class="hint" id="printerHint"></p>
+  </section>
+
+  <section class="card" aria-labelledby="h-preview">
+    <h2 id="h-preview">Preview</h2>
+    <div class="preview" id="preview"><p class="hint">Pick a site and building.</p></div>
+    <p class="url" id="previewUrl"></p>
+    <div class="job-summary" id="jobSummary" aria-live="polite" aria-atomic="true">
+      <strong id="jobCount"></strong>
+      <span id="jobRange"></span>
+      <span id="jobSize"></span>
+      <span id="jobPrinter"></span>
+    </div>
+    <p class="hint" id="previewInfo"></p>
+
+    <h2 class="sub">Recent labels for this building</h2>
+    <div class="tablewrap"><table id="recent"><thead><tr><th>Space ref</th><th>Prints</th><th>Last printed</th><th>By</th></tr></thead><tbody></tbody></table></div>
+
+    <h2 class="sub">Recent print jobs</h2>
+    <div class="tablewrap"><table id="jobs"><thead><tr><th>When</th><th>Labels</th><th>By</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlgReprint" class="red">
+  <h2 id="rpTitle">Some labels are already printed</h2>
+  <p id="rpBody"></p>
+  <div class="actions">
+    <button type="button" class="btn danger" data-v="all" id="rpAll">Reprint all</button>
+    <button type="button" class="btn primary" data-v="skip" id="rpSkip">Skip printed ones</button>
+    <button type="button" class="btn ghost" data-v="">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="dlgSite">
+  <h2>Add a new site or building</h2>
+  <form id="siteForm" method="dialog">
+    <div class="pair">
+      <div class="row"><label for="nsSite">Site code (2 letters)</label><input id="nsSite" maxlength="2" required autocomplete="off"></div>
+      <div class="row"><label for="nsSiteName">Site name</label><input id="nsSiteName" autocomplete="off"></div>
+    </div>
+    <div class="pair">
+      <div class="row"><label for="nsBld">Building code (3 digits)</label><input id="nsBld" maxlength="3" inputmode="numeric" required autocomplete="off"></div>
+      <div class="row"><label for="nsBldName">Building name</label><input id="nsBldName" required autocomplete="off"></div>
+    </div>
+    <p class="hint">For an existing site, enter its code and leave the site name blank.</p>
+    <p class="msg" id="nsMsg" role="status"></p>
+    <div class="actions">
+      <button type="submit" class="btn primary" value="save">Add</button>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgSettings">
+  <h2>Settings</h2>
+  <form id="setForm" method="dialog">
+    <div class="row">
+      <label for="sBase">QR base URL. Every QR code is this plus the space ref.</label>
+      <input id="sBase" type="url" spellcheck="false" required>
+      <p class="hint" id="sBaseEx"></p>
+    </div>
+    <div class="row">
+      <label for="sPrinter">Label printer name. Shown on every print so nobody picks My Print.</label>
+      <input id="sPrinter" type="text" placeholder="For example Zebra ZD421 Pharmacy">
+    </div>
+    <div class="row">
+      <label for="sMax">Max labels per print job</label>
+      <input id="sMax" type="number" min="1" max="5000">
+    </div>
+    <fieldset class="row">
+      <legend>Label sizes (mm)</legend>
+      <table class="sizes"><thead><tr><th>Name</th><th>Width</th><th>Height</th><th></th></tr></thead><tbody id="sizeRows"></tbody></table>
+      <button type="button" class="link" id="btnAddSize">Add a size</button>
+    </fieldset>
+    <p class="msg" id="setMsg" role="status"></p>
+    <div class="actions">
+      <button type="submit" class="btn primary" value="save">Save</button>
+      <button type="button" class="btn ghost" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+  <script>
+  window.labelsAuth = {
+    next: "/",
+    proxyUrl: {{ clerk_proxy_url|tojson }},
+    appScriptUrl: {{ url_for('static', filename='app.js')|tojson }}
+  };
+</script>
+<script async crossorigin="anonymous"
+        data-clerk-publishable-key="{{ clerk_publishable_key }}"
+        src="{{ clerk_script_url }}" type="text/javascript"></script>
+<script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
+</body>
+</html>

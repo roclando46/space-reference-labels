@@ -1,0 +1,26 @@
+kind = "web"
+previewPath = "/"
+title = "Space Reference Labels"
+description = "The existing Flask application for NHS staff to generate space reference labels, print and reprint jobs, manage label history, and export Excel workbooks. Preserves the original interface and SQLite storage."
+version = "1.0.0"
+id = "artifacts/space-reference-labels"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/", "/api" ]
+localPort = 21697
+
+[services.development]
+run = "bash ../../scripts/start-labels.sh"
+
+[services.production]
+build = ["python", "-m", "pip", "install", "-r", "requirements.txt"]
+run = ["bash", "scripts/start-labels.sh"]
+
+[services.production.health.startup]
+path = "/health"
+
+[services.env]
+PORT = "21697"
+BASE_PATH = "/"

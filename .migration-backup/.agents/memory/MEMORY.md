@@ -1,0 +1,1 @@
+- [Publishing readiness](publishing-readiness.md) — Replit probes the root URL; production authentication origins must be configured separately from preview.

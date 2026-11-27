@@ -1,0 +1,16 @@
+---
+name: Python port constraints
+description: Product constraints for adding artifacts alongside the existing labels application.
+---
+
+Preserve the Python Flask runtime, SQLite database, backup and restore support,
+Clerk authentication, SVG labels, Excel exports, print layouts, and history when
+adding other artifacts. Do not rewrite the product into another language or
+replace SQLite with PostgreSQL.
+
+**Why:** The user explicitly required behavior and visual parity for the real
+product, including all uncommitted publishing fixes, when preparing for a slide deck.
+
+**How to apply:** Treat workspace scaffolding as infrastructure, not permission to
+rebuild the app. Never overwrite or delete the database or backups, and do not
+publish during the port. Keep new slides and other artifacts separate from the app.
