@@ -116,6 +116,7 @@
 </script>
 <script async crossorigin="anonymous"
         data-clerk-publishable-key="{{ clerk_publishable_key }}"
+        data-clerk-proxy-url="{{ clerk_proxy_url }}"
         src="{{ clerk_script_url }}" type="text/javascript"></script>
 <script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
 <script>

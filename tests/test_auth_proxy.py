@@ -1,7 +1,40 @@
 """Regression checks for the production proxy, without live credentials."""
 import pytest
+from html.parser import HTMLParser
 
 from labels_app import create_app
+
+
+@pytest.mark.parametrize("template", ["login.html", "index.html", "print.html"])
+def test_clerk_bootstrap_receives_proxy_before_async_sdk_starts(production_proxy, template):
+    """Clerk auto-initializes before auth_client.js can call Clerk.load."""
+    class Scripts(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.clerk_scripts = []
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            if tag == "script" and "data-clerk-publishable-key" in attrs:
+                self.clerk_scripts.append(attrs)
+
+    app = production_proxy.application
+    with app.test_request_context("/login"):
+        html = app.jinja_env.get_template(template).render(
+            clerk_publishable_key="synthetic-public-key",
+            clerk_proxy_url="https://labels.example.org/api/__clerk",
+            clerk_script_url="/api/__clerk/npm/@clerk/clerk-js@5/dist/clerk.browser.js",
+            next_url="/",
+            labels=[],
+            job={"id": 1, "labels": [], "first_ref": "TEST", "last_ref": "TEST"},
+            size={"w": 80, "h": 35},
+        )
+    parser = Scripts()
+    parser.feed(html)
+    assert len(parser.clerk_scripts) == 1
+    assert parser.clerk_scripts[0]["data-clerk-proxy-url"] == (
+        "https://labels.example.org/api/__clerk"
+    )
 
 
 @pytest.fixture

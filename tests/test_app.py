@@ -134,6 +134,15 @@ def test_login_page_is_public_and_identifies_allowed_email_scope(anonymous_clien
     assert "verified NHSmail address" in response.get_data(as_text=True)
     assert 'next=%2F%2Fevil.com' not in anonymous_client.get("/login?next=//evil.com").get_data(as_text=True)
 
+def test_sign_up_page_is_public_and_mounts_the_sign_up_flow(anonymous_client):
+    response = anonymous_client.get("/sign-up")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert 'data-auth-page="signup"' in html
+    assert "Create your account" in html
+    assert 'signUpUrl: "/sign-up"' in html
+    assert response.headers["Cache-Control"] == "no-store, private"
+
 
 def test_trust_allowlist_requires_an_exact_verified_nhs_domain():
     def address(email, status):

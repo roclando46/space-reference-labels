@@ -7,14 +7,14 @@
   <title>Sign in · Space Reference Labels</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body class="auth-page" data-auth-page="login">
+<body class="auth-page" data-auth-page="{{ auth_mode|default('login') }}">
   <header class="top">
     <h1>Space Reference Labels</h1>
   </header>
   <main class="auth-shell">
     <section class="auth-card" aria-labelledby="authTitle">
       <p class="auth-eyebrow">Trust staff access</p>
-      <h2 id="authTitle">Sign in to continue</h2>
+      <h2 id="authTitle">{{ "Create your account" if auth_mode|default('login') == "signup" else "Sign in to continue" }}</h2>
       <p class="auth-copy">Use a verified NHSmail address ending in <strong>@nhs.net</strong>.</p>
       <p id="authStatus" class="auth-status" role="status" aria-live="polite"></p>
       <div id="clerkSignIn"></div>
@@ -25,10 +25,13 @@
     window.labelsAuth = {
       next: {{ next_url|tojson }},
       proxyUrl: {{ clerk_proxy_url|tojson }},
+      signInUrl: {{ url_for('login')|tojson }},
+      signUpUrl: {{ url_for('signup')|tojson }},
       appScriptUrl: {{ url_for('static', filename='app.js')|tojson }}
     };
   </script>
   <script async crossorigin="anonymous"
+          data-clerk-proxy-url="{{ clerk_proxy_url }}"
           data-clerk-publishable-key="{{ clerk_publishable_key }}"
           src="{{ clerk_script_url }}" type="text/javascript"></script>
   <script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>

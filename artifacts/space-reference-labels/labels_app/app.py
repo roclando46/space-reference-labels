@@ -132,7 +132,7 @@ def create_app(db_path=None):
     def require_trust_access():
         g.request_id = uuid.uuid4().hex
         path = request.path
-        if path.startswith("/static/") or path in {"/health", "/login", "/auth/session", "/auth/logout"}:
+        if path.startswith("/static/") or path in {"/health", "/login", "/sign-up", "/auth/session", "/auth/logout"}:
             return None
         if path == CLERK_PROXY_PATH or path.startswith(CLERK_PROXY_PATH + "/"):
             if not app.config["CLERK_LIVE"] or not app.config["CLERK_SECRET_KEY"]:
@@ -165,6 +165,7 @@ def create_app(db_path=None):
         if (
             getattr(g, "trust_auth_required", False)
             or request.path == "/login"
+            or request.path == "/sign-up"
             or request.path.startswith("/auth/")
         ):
             response.headers["Cache-Control"] = "no-store, private"
@@ -190,6 +191,13 @@ def create_app(db_path=None):
 
     @app.get("/login")
     def login():
+        return render_auth_page("login")
+
+    @app.get("/sign-up")
+    def signup():
+        return render_auth_page("signup")
+
+    def render_auth_page(auth_mode):
         if not auth_is_configured():
             return auth_failure(503, "Trust sign-in is not configured for this app.")
         next_url = request.args.get("next", "/")
@@ -206,7 +214,7 @@ def create_app(db_path=None):
             identity = None
         if identity:
             return redirect(next_url)
-        return render_template("login.html", next_url=next_url)
+        return render_template("login.html", next_url=next_url, auth_mode=auth_mode)
 
     @app.post("/auth/session")
     def establish_session():

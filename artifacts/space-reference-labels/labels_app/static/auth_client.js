@@ -1,6 +1,9 @@
 (() => {
   const settings = window.labelsAuth || {};
-  const loginPage = document.body.dataset.authPage === "login";
+  const authPage = document.body.dataset.authPage;
+  const loginPage = authPage === "login";
+  const signUpPage = authPage === "signup";
+  const authEntryPage = loginPage || signUpPage;
   const status = document.getElementById("authStatus");
   let handoffPending = false;
 
@@ -40,7 +43,7 @@
       }
       return true;
     } catch (error) {
-      if (loginPage) setStatus(error.message || "Sign-in could not be verified. Try again.", true);
+      if (authEntryPage) setStatus(error.message || "Sign-in could not be verified. Try again.", true);
       else window.location.replace(loginUrl());
       return false;
     } finally {
@@ -54,18 +57,23 @@
       return;
     }
     try {
-      await Clerk.load(settings.proxyUrl ? { proxyUrl: settings.proxyUrl } : {});
+      await Clerk.load({
+        ...(settings.proxyUrl ? { proxyUrl: settings.proxyUrl } : {}),
+        signInUrl: settings.signInUrl,
+        signUpUrl: settings.signUpUrl
+      });
     } catch (_) {
       setStatus("The sign-in service is temporarily unavailable. Reload to try again.", true);
       return;
     }
 
-    if (loginPage) {
+    if (authEntryPage) {
       if (Clerk.session) {
         const signedIn = await establishSession();
         if (signedIn) return;
       }
-      Clerk.mountSignIn(document.getElementById("clerkSignIn"));
+      if (signUpPage) Clerk.mountSignUp(document.getElementById("clerkSignIn"));
+      else Clerk.mountSignIn(document.getElementById("clerkSignIn"));
       Clerk.addListener(({ session }) => {
         if (session) establishSession();
       });
