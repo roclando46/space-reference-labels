@@ -15,7 +15,7 @@ localPort = 21697
 run = "bash ../../scripts/start-labels.sh"
 
 [services.production]
-build = ["python", "-m", "pip", "install", "-r", "requirements.txt"]
+build = ["bash", "scripts/install-labels-deps.sh"]
 run = ["bash", "scripts/start-labels.sh"]
 
 [services.production.health.startup]
