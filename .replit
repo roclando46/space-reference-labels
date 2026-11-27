@@ -7,6 +7,9 @@ packages = ["cacert"]
 [agent]
 expertMode = true
 
+[deployment]
+run = ["python", "-m", "labels_app", "--host", "0.0.0.0", "--port", "5000"]
+
 [workflows]
 runButton = "Project"
 
