@@ -84,6 +84,8 @@ dialog.red h2 { color: var(--red-ink); }
 .print-job-range { font-family: Consolas, monospace; }
 .print-job-label-refs { flex: 1 0 100%; overflow-wrap: anywhere; font-family: Consolas, monospace; }
 .print-job-label-refs strong { font-family: "Segoe UI", Arial, Helvetica, sans-serif; }
+.print-job-skipped-refs { flex: 1 0 100%; overflow-wrap: anywhere; font-family: Consolas, monospace; }
+.print-job-skipped-refs strong { font-family: "Segoe UI", Arial, Helvetica, sans-serif; }
 .reprint-picker { flex: 1 0 100%; min-width: 0; margin: 2px 0 0; padding: 8px 10px; border: 1px solid var(--grey-2); border-radius: 7px; }
 .reprint-picker legend { font-weight: 600; color: var(--blue-ink); }
 .reprint-picker-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }

@@ -42,6 +42,14 @@
       {% if job.status == 'Undone' %}<strong class="undone-status">This job was undone. Start a new job to print these labels again.</strong>{% endif %}
       <div class="print-job-label-refs"><strong>Label references:</strong>
         {{ job.labels|map(attribute='ref')|join(', ') }}</div>
+      {% if job.skipped %}
+      <div class="print-job-skipped-refs"><strong>Skipped label references:</strong>
+        {% if job.skipped_refs|length < job.skipped %}
+          {% if job.skipped_refs %}{{ job.skipped_refs|join(', ') }} (some references unavailable)
+          {% else %}References unavailable for this older job{% endif %}
+        {% else %}{{ job.skipped_refs|join(', ') }}{% endif %}
+      </div>
+      {% endif %}
       {% if job.status != 'Undone' %}
       <fieldset class="reprint-picker">
         <legend>Choose labels to reprint</legend>

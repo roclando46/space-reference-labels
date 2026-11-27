@@ -368,6 +368,10 @@ def test_exact_label_references_include_partial_jobs_in_api_and_excel(client):
         "ST05000002", "ST05000003"]
     page = client.get(f"/print/{partial_id}").get_data(as_text=True)
     assert "ST05000004, ST05000005" in page
+    assert "Skipped label references:" in page
+    assert "ST05000002, ST05000003" in page
+    assert 'name="reprintRefs" value="ST05000002"' not in page
+    assert 'name="reprintRefs" value="ST05000003"' not in page
 
     wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
     log = wb["Print Log"]
@@ -474,9 +478,18 @@ def test_existing_partial_jobs_migrate_without_inventing_skipped_refs(tmp_path):
     old_job = client.get("/api/jobs").get_json()["jobs"][0]
     assert old_job["skipped"] == 2
     assert old_job["skipped_refs"] == []
-
+    old_job_page = client.get(f"/print/{old_job['id']}").get_data(as_text=True)
+    assert "Skipped label references:" in old_job_page
+    assert "References unavailable for this older job" in old_job_page
     wb = load_workbook(io.BytesIO(client.get("/export.xlsx").data))
     assert wb["Print Log"]["R2"].value == "References unavailable for this older job"
+
+    store = app.config["STORE"]
+    with store.conn() as conn:
+        conn.execute("UPDATE jobs SET skipped_refs = ? WHERE id = ?",
+                     ('["ST05000002"]', old_job["id"]))
+    partial_job_page = client.get(f"/print/{old_job['id']}").get_data(as_text=True)
+    assert "ST05000002 (some references unavailable)" in partial_job_page
 
 
 def test_svg_scales_to_other_sizes():
