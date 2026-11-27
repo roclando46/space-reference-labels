@@ -19,7 +19,7 @@
   }
 </style>
 </head>
-<body>
+<body data-auth-page="print">
 <div class="bar">
   <section class="print-banner" aria-label="Print setup">
     <div class="print-banner-title">Print setup</div>
@@ -59,6 +59,7 @@
       {% endif %}
     </div>
     <div class="print-actions">
+      <button type="button" class="btn ghost" id="btnSignOut">Sign out</button>
       {% if job.status != 'Undone' %}
       <button type="button" class="btn primary" id="reprintBtn">Reprint selected labels</button>
       <button type="button" class="btn ghost" id="undo">Did not print? Undo job</button>
@@ -98,6 +99,17 @@
   </form>
 </dialog>
 <p class="sr-only" id="printStatus" role="status" aria-live="polite"></p>
+<script>
+  window.labelsAuth = {
+    next: window.location.pathname + window.location.search,
+    proxyUrl: {{ clerk_proxy_url|tojson }},
+    appScriptUrl: {{ url_for('static', filename='app.js')|tojson }}
+  };
+</script>
+<script async crossorigin="anonymous"
+        data-clerk-publishable-key="{{ clerk_publishable_key }}"
+        src="{{ clerk_script_url }}" type="text/javascript"></script>
+<script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
 <script>
   const undoButton = document.getElementById("undo");
   const undoDialog = document.getElementById("undoDialog");

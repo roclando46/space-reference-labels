@@ -18,7 +18,7 @@ Each label shows the title "Space Reference Number", the space ref (site code + 
 
 ## How it is built
 
-- Python 3.10 or newer, Flask, and a SQLite database file (labels.db). Everyone using the app shares the same data.
+- Python 3.10 or newer, Flask, Clerk sign-in, and a SQLite database file (labels.db). Everyone using the app shares the same data.
 - The label is drawn as SVG in mm, so it prints sharp at any printer resolution. QR codes come from segno, error correction M.
 - Printing uses the browser's print box. The print page sets the page size to the label size.
 
@@ -37,7 +37,15 @@ pip install -r requirements.txt
 python -m labels_app --port 8080
 ```
 
-To let other PCs on the network use it, run `python -m labels_app --host 0.0.0.0 --port 8080` on one PC or server, and others open http://that-pc-name:8080. Keep labels.db backed up. There is no login, so only run it on the Trust network.
+## Access and sign-in
+
+The app uses Clerk for sign-in. Only accounts with a **verified email address ending exactly in `@nhs.net`** can view label pages, call the API, open print jobs, or download the Excel workbook. The server checks the verified address for every protected request; hiding the sign-in page or calling an API directly does not bypass that check. Authentication credentials and passwords are handled by Clerk and are not stored in `labels.db`. The sign-in email is sent to the Replit-managed Clerk service for verification; the app does not store or log the email address. Obtain the Trust's privacy/security approval for that processing before wider sharing.
+
+This is an email-domain allowlist, not NHS single sign-on and not proof that an account belongs to a particular Trust. Anyone with a verified `@nhs.net` address is within the configured access group. Confirm this scope is acceptable to the Trust before sharing the app. Use HTTPS whenever the app is reachable from another device; authentication cookies are Secure and HttpOnly.
+
+The Replit-managed Clerk keys are supplied as Replit Secrets (`CLERK_SECRET_KEY` and `CLERK_PUBLISHABLE_KEY`). For a deployment or a non-local network installation, set `CLERK_AUTHORIZED_PARTIES` to the exact browser origin(s), comma-separated, for example `https://labels.example.org`. Do not include a path. The development preview origin and loopback origins are allowed automatically during development; they are not a substitute for configuring the production origin.
+
+To let other PCs on the Trust network use a local installation, run `python -m labels_app --host 0.0.0.0 --port 8080` behind an HTTPS reverse proxy and set `CLERK_AUTHORIZED_PARTIES` to that HTTPS origin. Keep `labels.db` backed up. Do not expose the app over plain HTTP or publish/share it until the permitted email scope and HTTPS origin have been reviewed.
 
 ## Printing and the printer choice
 

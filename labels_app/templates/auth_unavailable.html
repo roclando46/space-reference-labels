@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign-in unavailable · Space Reference Labels</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="auth-page">
+  <main class="auth-shell">
+    <section class="auth-card" aria-labelledby="authTitle">
+      <h1 id="authTitle">Space Reference Labels</h1>
+      <p class="auth-status auth-status-error" role="alert">{{ message }}</p>
+      <p class="auth-footnote">Label pages and data remain unavailable until sign-in is configured.</p>
+    </section>
+  </main>
+</body>
+</html>

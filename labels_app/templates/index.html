@@ -6,12 +6,13 @@
 <title>Space Reference Labels</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
+<body data-auth-page="app">
 <header class="top">
   <h1>Space Reference Labels</h1>
   <nav>
     <button type="button" class="btn ghost" id="btnSettings">Settings</button>
     <a class="btn ghost" href="/export.xlsx" id="btnExport">Export to Excel</a>
+    <button type="button" class="btn ghost" id="btnSignOut">Sign out</button>
   </nav>
 </header>
 
@@ -157,6 +158,16 @@
   </form>
 </dialog>
 
-<script src="{{ url_for('static', filename='app.js') }}"></script>
+  <script>
+  window.labelsAuth = {
+    next: "/",
+    proxyUrl: {{ clerk_proxy_url|tojson }},
+    appScriptUrl: {{ url_for('static', filename='app.js')|tojson }}
+  };
+</script>
+<script async crossorigin="anonymous"
+        data-clerk-publishable-key="{{ clerk_publishable_key }}"
+        src="{{ clerk_script_url }}" type="text/javascript"></script>
+<script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
 </body>
 </html>

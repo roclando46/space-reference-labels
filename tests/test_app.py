@@ -1,16 +1,35 @@
 import io
 import sqlite3
+import base64
+from types import SimpleNamespace
 
 import pytest
+from flask import request
 from openpyxl import load_workbook
 
 from labels_app import create_app
+from labels_app.auth import (
+    _verified_trust_email,
+    allowed_origins,
+    clerk_frontend_api_host,
+    proxy_clerk_frontend_api,
+)
 from labels_app.label_svg import qr_matrix, render_svg
 
 
 @pytest.fixture
 def client(tmp_path):
     app = create_app(str(tmp_path / "t.db"))
+    app.testing = True
+    app.config.update(AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user")
+    return app.test_client()
+
+
+@pytest.fixture
+def anonymous_client(tmp_path):
+    app = create_app(str(tmp_path / "anonymous.db"))
+    app.testing = True
+    app.config.update(AUTH_TESTING_ENABLED=True)
     return app.test_client()
 
 
@@ -18,6 +37,138 @@ def job(client, **kw):
     body = {"site": "ST", "bld": "050", "job": "Range", "from": 1, "to": 3, "user": "Tester", "size": "Pharmacy 80 x 35"}
     body.update(kw)
     return client.post("/api/jobs", json=body)
+
+
+def test_anonymous_requests_cannot_read_pages_api_or_exports(anonymous_client, client):
+    job_id = job(client, to=1).get_json()["job_id"]
+    for path in ("/", f"/print/{job_id}", "/export.xlsx"):
+        response = anonymous_client.get(path)
+        assert response.status_code == 302
+        assert response.headers["Location"].startswith("/login?next=")
+
+    for path in ("/api/state", "/api/buildings/ST/050", "/api/jobs", "/api/label.svg"):
+        assert anonymous_client.get(path).status_code == 401
+    assert anonymous_client.post("/api/settings", json={"base_url": "https://example.org"}).status_code == 401
+    assert anonymous_client.post("/api/jobs", json={}).status_code == 401
+
+
+def test_authentication_fails_closed_when_runtime_configuration_is_missing(tmp_path):
+    app = create_app(str(tmp_path / "unconfigured.db"))
+    app.config["CLERK_AUTH_CONFIGURED"] = False
+    response = app.test_client().get("/")
+    assert response.status_code == 503
+    assert b"Label pages and data remain unavailable" in response.data
+    assert app.test_client().get("/api/state").status_code == 503
+
+
+def test_health_check_is_public_and_does_not_return_app_data(anonymous_client):
+    response = anonymous_client.get("/health")
+    assert response.status_code == 200
+    assert response.get_json() == {"status": "ok"}
+
+
+def test_login_page_is_public_and_identifies_allowed_email_scope(anonymous_client):
+    response = anonymous_client.get("/login")
+    assert response.status_code == 200
+    assert "verified NHSmail address" in response.get_data(as_text=True)
+    assert 'next=%2F%2Fevil.com' not in anonymous_client.get("/login?next=//evil.com").get_data(as_text=True)
+
+
+def test_trust_allowlist_requires_an_exact_verified_nhs_domain():
+    def address(email, status):
+        return SimpleNamespace(
+            email_address=email,
+            verification=SimpleNamespace(status=status),
+        )
+
+    assert _verified_trust_email(SimpleNamespace(
+        email_addresses=[address("staff@nhs.net", "verified")]
+    ))
+    assert not _verified_trust_email(SimpleNamespace(
+        email_addresses=[address("staff@nhs.net.attacker.com", "verified")]
+    ))
+    assert not _verified_trust_email(SimpleNamespace(
+        email_addresses=[address("staff@nhs.net", "unverified")]
+    ))
+
+
+def test_authorized_origins_require_exact_https_origins():
+    origins = allowed_origins({
+        "CLERK_AUTHORIZED_PARTIES": "https://labels.example.org, http://external.example.org, https://labels.example.org/path",
+        "CLERK_PUBLISHABLE_KEY": "pk_live_example",
+    })
+    assert origins == ["https://labels.example.org"]
+
+
+def test_clerk_publishable_key_host_parser_accepts_provider_host_only():
+    encoded_host = base64.urlsafe_b64encode(b"tenant.clerk.accounts.dev$").decode().rstrip("=")
+    assert clerk_frontend_api_host(f"pk_test_{encoded_host}") == "tenant.clerk.accounts.dev"
+    unsafe_host = base64.urlsafe_b64encode(b"attacker.example/path$").decode().rstrip("=")
+    assert clerk_frontend_api_host(f"pk_test_{unsafe_host}") is None
+
+
+def test_clerk_proxy_uses_only_the_fixed_upstream(monkeypatch, tmp_path):
+    class FakeHeaders(dict):
+        def get_all(self, name):
+            return []
+
+    class FakeResponse:
+        status = 200
+        headers = FakeHeaders({"Content-Type": "application/javascript"})
+
+        def read(self, _limit):
+            return b"clerk frontend"
+
+        def close(self):
+            pass
+
+    class FakeOpener:
+        def open(self, outgoing, timeout):
+            assert outgoing.full_url == (
+                "https://frontend-api.clerk.dev/npm/@clerk/clerk-js@5/dist/clerk.browser.js?x=1"
+            )
+            assert outgoing.get_header("Clerk-secret-key") == "server-only-test-value"
+            assert outgoing.get_header("Clerk-proxy-url") == "https://labels.example.org/api/__clerk"
+            assert timeout == 8
+            return FakeResponse()
+
+    monkeypatch.setattr("labels_app.auth.build_opener", lambda _handler: FakeOpener())
+    app = create_app(str(tmp_path / "proxy.db"))
+    with app.test_request_context(
+        "/api/__clerk/npm/@clerk/clerk-js@5/dist/clerk.browser.js?x=1",
+        headers={"Accept": "application/javascript"},
+    ):
+        result = proxy_clerk_frontend_api(
+            request,
+            "server-only-test-value",
+            "https://labels.example.org",
+        )
+    assert result[0] == 200
+    assert result[1]["Content-Type"] == "application/javascript"
+    assert result[3] == b"clerk frontend"
+
+
+def test_session_handoff_sets_short_lived_httponly_secure_cookie(client):
+    response = client.post("/auth/session", headers={"Authorization": "Bearer test-session"})
+    assert response.status_code == 200
+    cookie = response.headers["Set-Cookie"]
+    assert "__session=test-session" in cookie
+    assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=Lax" in cookie
+
+
+def test_non_nhs_account_cannot_establish_a_session(tmp_path):
+    app = create_app(str(tmp_path / "outside-domain.db"))
+    app.testing = True
+    app.config.update(
+        AUTH_TESTING_ENABLED=True,
+        AUTH_TEST_USER="other-user",
+        AUTH_TEST_EMAIL="staff@example.com",
+    )
+    response = app.test_client().post(
+        "/auth/session", headers={"Authorization": "Bearer test-session"}
+    )
+    assert response.status_code == 403
+    assert response.headers.get("Set-Cookie") is None
 
 
 def test_state_has_seed_site_and_base_url(client):
@@ -263,6 +414,8 @@ def test_existing_partial_jobs_migrate_without_inventing_skipped_refs(tmp_path):
             "'ST05000003', 1, 2)")
 
     app = create_app(str(db_path))
+    app.testing = True
+    app.config.update(AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user")
     client = app.test_client()
     old_job = client.get("/api/jobs").get_json()["jobs"][0]
     assert old_job["skipped"] == 2

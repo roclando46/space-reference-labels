@@ -5,9 +5,25 @@ Run with:  python -m labels_app   (see README.md)
 import datetime as dt
 import os
 import re
+import threading
+import time
+import uuid
+from collections import OrderedDict, deque
+from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, g, jsonify, make_response, redirect, render_template, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
+from .auth import (
+    CLERK_PROXY_PATH,
+    AuthUnavailable,
+    allowed_origins,
+    authenticate_trust_user,
+    clerk_frontend_api_host,
+    create_clerk_client,
+    proxy_clerk_frontend_api,
+    valid_origin,
+)
 from .db import MAX_SEQ, DataError, Store, join_url, ref_for
 from .excel import build_workbook
 from .label_svg import label_info, render_svg
@@ -17,9 +33,252 @@ JOB_TYPES = ("Range", "Single new", "Replacement")
 
 def create_app(db_path=None):
     app = Flask(__name__)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     db_path = db_path or os.environ.get("LABELS_DB") or os.path.join(os.getcwd(), "labels.db")
     store = Store(db_path)
     app.config["STORE"] = store
+    app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
+    app.config["CLERK_SECRET_KEY"] = os.environ.get("CLERK_SECRET_KEY")
+    app.config["CLERK_PUBLISHABLE_KEY"] = os.environ.get("CLERK_PUBLISHABLE_KEY")
+    app.config["CLERK_FAPI_HOST"] = clerk_frontend_api_host(app.config["CLERK_PUBLISHABLE_KEY"])
+    app.config["CLERK_AUTHORIZED_PARTIES"] = allowed_origins()
+    app.config["CLERK_LIVE"] = bool(
+        app.config["CLERK_PUBLISHABLE_KEY"] and app.config["CLERK_PUBLISHABLE_KEY"].startswith("pk_live_")
+    )
+    app.config["CLERK_AUTH_CONFIGURED"] = bool(
+        app.config["CLERK_SECRET_KEY"]
+        and app.config["CLERK_PUBLISHABLE_KEY"]
+        and app.config["CLERK_FAPI_HOST"]
+        and app.config["CLERK_AUTHORIZED_PARTIES"]
+    )
+    if not app.config["CLERK_AUTH_CONFIGURED"]:
+        app.logger.error(
+            "trust_auth_configuration_incomplete secret_present=%s publishable_key_present=%s "
+            "publishable_key_prefix_valid=%s frontend_api_host_valid=%s allowed_origin_count=%d",
+            bool(app.config["CLERK_SECRET_KEY"]),
+            bool(app.config["CLERK_PUBLISHABLE_KEY"]),
+            bool(app.config["CLERK_PUBLISHABLE_KEY"] and app.config["CLERK_PUBLISHABLE_KEY"].startswith(("pk_test_", "pk_live_"))),
+            bool(app.config["CLERK_FAPI_HOST"]),
+            len(app.config["CLERK_AUTHORIZED_PARTIES"]),
+        )
+    clerk = create_clerk_client(app.config["CLERK_SECRET_KEY"])
+    app.extensions["clerk_client"] = clerk
+    app.extensions["trust_email_cache"] = OrderedDict()
+    app.extensions["trust_email_cache_lock"] = threading.Lock()
+    app.extensions["auth_rate_buckets"] = {}
+    app.extensions["auth_rate_lock"] = threading.Lock()
+
+    @app.context_processor
+    def auth_template_context():
+        fapi_host = app.config["CLERK_FAPI_HOST"]
+        live = app.config["CLERK_LIVE"]
+        proxy_url = CLERK_PROXY_PATH if live else ""
+        if live:
+            script_url = f"{CLERK_PROXY_PATH}/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
+        elif fapi_host:
+            script_url = f"https://{fapi_host}/npm/@clerk/clerk-js@5/dist/clerk.browser.js"
+        else:
+            script_url = ""
+        return {
+            "clerk_publishable_key": app.config["CLERK_PUBLISHABLE_KEY"] or "",
+            "clerk_script_url": script_url,
+            "clerk_proxy_url": proxy_url,
+        }
+
+    def auth_is_configured():
+        if app.testing and app.config.get("AUTH_TESTING_ENABLED"):
+            return True
+        return app.config["CLERK_AUTH_CONFIGURED"]
+
+    def rate_limited(bucket, limit, window_seconds):
+        now = time.monotonic()
+        client = request.remote_addr or "unknown"
+        key = (bucket, client)
+        with app.extensions["auth_rate_lock"]:
+            buckets = app.extensions["auth_rate_buckets"]
+            hits = buckets.setdefault(key, deque())
+            while hits and hits[0] <= now - window_seconds:
+                hits.popleft()
+            if len(hits) >= limit:
+                return True
+            hits.append(now)
+            if len(buckets) > 2048:
+                for old_key in list(buckets):
+                    if not buckets[old_key] or buckets[old_key][-1] <= now - window_seconds:
+                        buckets.pop(old_key, None)
+                    if len(buckets) <= 2048:
+                        break
+            return False
+
+    def request_identity():
+        return authenticate_trust_user(
+            app, request, clerk, app.config["CLERK_AUTHORIZED_PARTIES"]
+        )
+
+    def auth_failure(status, message):
+        if request.path.startswith("/api/") or request.path.startswith("/auth/"):
+            return jsonify(error=message), status
+        if status == 401:
+            target = request.full_path.rstrip("?")
+            return redirect(url_for("login", next=target))
+        return make_response(render_template("auth_unavailable.html", message=message), status)
+
+    @app.before_request
+    def require_trust_access():
+        g.request_id = uuid.uuid4().hex
+        path = request.path
+        if path.startswith("/static/") or path in {"/health", "/login", "/auth/session", "/auth/logout"}:
+            return None
+        if path == CLERK_PROXY_PATH or path.startswith(CLERK_PROXY_PATH + "/"):
+            if not app.config["CLERK_LIVE"] or not app.config["CLERK_SECRET_KEY"]:
+                abort(404)
+            if rate_limited("clerk-proxy", 240, 60):
+                return jsonify(error="Too many requests. Try again shortly."), 429, {"Retry-After": "60"}
+            return None
+        if not auth_is_configured():
+            return auth_failure(503, "Trust sign-in is not configured for this app.")
+
+        if not app.testing and request.method not in {"GET", "HEAD", "OPTIONS"}:
+            if not valid_origin(request, app.config["CLERK_AUTHORIZED_PARTIES"]):
+                return auth_failure(403, "This request could not be verified.")
+        g.trust_auth_required = True
+        try:
+            identity = request_identity()
+        except AuthUnavailable as exc:
+            app.logger.warning(
+                "trust_auth_verification_failed request_id=%s error_type=%s",
+                g.request_id, type(exc).__name__,
+            )
+            return auth_failure(503, "Sign-in verification is temporarily unavailable.")
+        if not identity:
+            return auth_failure(401, "Sign in with a verified @nhs.net account to continue.")
+        g.trust_identity = identity
+        return None
+
+    @app.after_request
+    def secure_protected_responses(response):
+        if (
+            getattr(g, "trust_auth_required", False)
+            or request.path == "/login"
+            or request.path.startswith("/auth/")
+        ):
+            response.headers["Cache-Control"] = "no-store, private"
+            response.headers["Vary"] = "Cookie, Authorization"
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if getattr(g, "request_id", None):
+            response.headers.setdefault("X-Request-ID", g.request_id)
+        return response
+
+    @app.get("/health")
+    def health():
+        try:
+            store.settings()
+        except Exception as exc:
+            app.logger.error(
+                "health_check_failed request_id=%s error_type=%s",
+                g.request_id, type(exc).__name__,
+            )
+            return jsonify(status="unavailable"), 503
+        return jsonify(status="ok")
+
+    @app.get("/login")
+    def login():
+        if not auth_is_configured():
+            return auth_failure(503, "Trust sign-in is not configured for this app.")
+        next_url = request.args.get("next", "/")
+        parsed = urlsplit(next_url)
+        if not next_url.startswith("/") or next_url.startswith("//") or parsed.scheme or parsed.netloc or "\\" in next_url:
+            next_url = "/"
+        try:
+            identity = request_identity()
+        except AuthUnavailable as exc:
+            app.logger.warning(
+                "trust_auth_login_check_failed request_id=%s error_type=%s",
+                g.request_id, type(exc).__name__,
+            )
+            identity = None
+        if identity:
+            return redirect(next_url)
+        return render_template("login.html", next_url=next_url)
+
+    @app.post("/auth/session")
+    def establish_session():
+        if not auth_is_configured():
+            return jsonify(error="Trust sign-in is not configured for this app."), 503
+        if rate_limited("session", 12, 60):
+            return jsonify(error="Too many sign-in attempts. Try again shortly."), 429, {"Retry-After": "60"}
+        if not app.testing and not valid_origin(request, app.config["CLERK_AUTHORIZED_PARTIES"]):
+            return jsonify(error="This request could not be verified."), 403
+        auth_header = request.headers.get("Authorization", "")
+        if not auth_header.startswith("Bearer ") or len(auth_header) > 8192:
+            return jsonify(error="Sign in to continue."), 401
+        try:
+            identity = request_identity()
+        except AuthUnavailable as exc:
+            app.logger.warning(
+                "trust_auth_session_failed request_id=%s error_type=%s",
+                g.request_id, type(exc).__name__,
+            )
+            return jsonify(error="Sign-in verification is temporarily unavailable."), 503
+        if not identity:
+            return jsonify(error="Only verified @nhs.net accounts can access this app."), 403
+        expires = identity.get("exp")
+        try:
+            max_age = min(300, int(expires) - int(time.time()))
+        except (TypeError, ValueError):
+            return jsonify(error="Your sign-in expired. Sign in again."), 401
+        if max_age <= 0:
+            return jsonify(error="Your sign-in expired. Sign in again."), 401
+        response = jsonify(ok=True)
+        response.set_cookie(
+            "__session",
+            auth_header[len("Bearer "):],
+            max_age=max_age,
+            httponly=True,
+            secure=True,
+            samesite="Lax",
+            path="/",
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.post("/auth/logout")
+    def clear_session():
+        if not app.testing and not valid_origin(request, app.config["CLERK_AUTHORIZED_PARTIES"]):
+            return jsonify(error="This request could not be verified."), 403
+        response = jsonify(ok=True)
+        response.delete_cookie("__session", path="/", secure=True, httponly=True, samesite="Lax")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.route(f"{CLERK_PROXY_PATH}/", defaults={"proxy_path": ""}, methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+    @app.route(f"{CLERK_PROXY_PATH}/<path:proxy_path>", methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+    def clerk_proxy(proxy_path):
+        if not app.config["CLERK_LIVE"] or not app.config["CLERK_SECRET_KEY"]:
+            abort(404)
+        try:
+            result = proxy_clerk_frontend_api(
+                request, app.config["CLERK_SECRET_KEY"], request.url_root.rstrip("/")
+            )
+        except AuthUnavailable as exc:
+            app.logger.warning(
+                "clerk_frontend_proxy_failed request_id=%s error_type=%s",
+                g.request_id, type(exc).__name__,
+            )
+            return jsonify(error="Sign-in service is temporarily unavailable."), 502
+        if result is None:
+            return jsonify(error="The sign-in request is too large or invalid."), 413
+        status, headers, cookies, body_bytes = result
+        response = Response(body_bytes, status=status)
+        for name, value in headers.items():
+            response.headers[name] = value
+        for cookie in cookies:
+            response.headers.add("Set-Cookie", cookie)
+        response.headers["Content-Length"] = str(len(body_bytes))
+        response.headers["Cache-Control"] = "no-store"
+        return response
 
     @app.errorhandler(DataError)
     def data_error(e):

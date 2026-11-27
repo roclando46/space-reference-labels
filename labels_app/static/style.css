@@ -96,9 +96,20 @@ dialog.red h2 { color: var(--red-ink); }
 .undo-range { padding: 10px 12px; background: var(--grey); border-radius: 7px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 dialog .msg.err { color: var(--red-ink); }
+.auth-page { min-height: 100vh; background: #eef3f8; }
+.auth-shell { display: grid; min-height: calc(100vh - 48px); place-items: center; padding: 24px 16px; }
+.auth-card { width: min(100%, 460px); padding: 28px; background: var(--card); border: 1px solid var(--grey-2); border-radius: 12px; box-shadow: 0 8px 28px rgba(31, 35, 40, .08); }
+.auth-card h1 { margin: 0 0 16px; font-size: 22px; color: var(--blue-ink); }
+.auth-card h2 { font-size: 21px; margin: 0 0 8px; }
+.auth-eyebrow { margin: 0 0 8px; color: var(--blue-ink); font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.auth-copy { margin: 0 0 18px; color: var(--grey-ink); line-height: 1.5; }
+.auth-status { min-height: 1.3em; margin: 0 0 12px; color: var(--blue-ink); line-height: 1.45; }
+.auth-status-error { color: var(--red-ink); }
+.auth-footnote { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--grey); color: var(--grey-quiet); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 600px) {
   .print-setup { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .print-banner, .print-job-bar { padding: 10px 14px; }
+  .auth-card { padding: 22px 18px; }
   .print-actions { width: 100%; }
   .print-actions .btn { flex: 1 1 auto; text-align: center; }
 }

@@ -2,6 +2,7 @@ modules = ["python-3.11", "nodejs-24", "web"]
 
 [nix]
 channel = "stable-25_05"
+packages = ["cacert"]
 
 [agent]
 expertMode = true
