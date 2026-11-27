@@ -8,6 +8,7 @@ from flask import request
 from openpyxl import load_workbook
 
 from labels_app import create_app
+from labels_app.db import DataError, Store, backup_database, restore_database, validate_database
 from labels_app.auth import (
     _verified_trust_email,
     allowed_origins,
@@ -37,6 +38,59 @@ def job(client, **kw):
     body = {"site": "ST", "bld": "050", "job": "Range", "from": 1, "to": 3, "user": "Tester", "size": "Pharmacy 80 x 35"}
     body.update(kw)
     return client.post("/api/jobs", json=body)
+
+
+def test_online_backup_and_restore_copy_preserve_active_database(tmp_path):
+    active_path = tmp_path / "labels.db"
+    backup_path = tmp_path / "backups" / "labels-copy.db"
+    backup_path.parent.mkdir()
+    active = Store(str(active_path))
+    active.save_settings({"base_url": "https://before.example/"})
+    active.create_job(
+        "ST", "050", "Range",
+        [(1, "ST05000001", "https://before.example/ST05000001", False)],
+        "Operator", "Printer", "Pharmacy 80 x 35")
+
+    # The live Store remains usable while the online snapshot is taken.
+    assert backup_database(active_path, backup_path) == backup_path
+    assert validate_database(backup_path)
+    active.save_settings({"base_url": "https://after.example/"})
+    active.create_job(
+        "ST", "050", "Single new",
+        [(2, "ST05000002", "https://after.example/ST05000002", False)],
+        "Operator", "Printer", "Pharmacy 80 x 35")
+
+    restored_path = tmp_path / "restored.db"
+    assert restore_database(backup_path, restored_path) == restored_path
+    restored = Store(str(restored_path))
+    assert restored.settings()["base_url"] == "https://before.example/"
+    assert len(restored.jobs()) == 1
+    assert active.settings()["base_url"] == "https://after.example/"
+    assert len(active.jobs()) == 2
+
+    # Restoring directly onto the open/live database is rejected without changes.
+    with pytest.raises(DataError, match="already exists"):
+        restore_database(backup_path, active_path)
+    assert active.settings()["base_url"] == "https://after.example/"
+    assert len(active.jobs()) == 2
+
+
+def test_database_validation_rejects_corrupt_backup_and_restore_wont_overwrite(tmp_path):
+    corrupt = tmp_path / "corrupt.db"
+    corrupt.write_bytes(b"not a sqlite database")
+    with pytest.raises(DataError):
+        validate_database(corrupt)
+    with pytest.raises(DataError):
+        restore_database(corrupt, tmp_path / "restored.db")
+
+    source = Store(str(tmp_path / "source.db"))
+    backup = tmp_path / "backup.db"
+    backup_database(source.path, backup)
+    existing = tmp_path / "existing.db"
+    existing.write_bytes(b"keep this file")
+    with pytest.raises(DataError, match="already exists"):
+        restore_database(backup, existing)
+    assert existing.read_bytes() == b"keep this file"
 
 
 def test_anonymous_requests_cannot_read_pages_api_or_exports(anonymous_client, client):

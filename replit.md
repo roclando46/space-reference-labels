@@ -14,6 +14,8 @@ The app is served on port 5000 for the Replit preview. For local development, se
 
 The app uses `labels.db` in the project root by default. Keep this database backed up; do not delete or replace it when restarting the workflow. To use another database file, set `LABELS_DB`.
 
+Create a consistent backup without stopping the app with `python -m labels_app.backup backup labels.db backups/labels-YYYY-MM-DD.db` (make the `backups` folder first). Validate it with `python -m labels_app.backup verify <backup-file>`. For recovery, use `python -m labels_app.backup restore-copy <backup-file> labels-restored.db`, verify the restored copy, then stop the app and follow the replacement steps in `README.md`. Restore commands never overwrite an existing database file.
+
 ## Access
 
 The app requires Clerk sign-in. Only a verified email address ending exactly in `@nhs.net` is authorized. The server applies this check to all label pages, APIs, print-job pages, and Excel exports. An unauthenticated visitor is redirected to sign-in; direct API or workbook requests are not public.

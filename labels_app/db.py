@@ -5,8 +5,11 @@ count comes from the print records of jobs that were not undone.
 """
 import datetime as dt
 import json
+import os
 import re
 import sqlite3
+import tempfile
+from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -41,6 +44,124 @@ MAX_SEQ = 99999
 
 class DataError(Exception):
     pass
+
+
+_BACKUP_TABLES = {"settings", "sites", "buildings", "labels", "jobs", "prints"}
+
+
+def validate_database(path):
+    """Check that a database is readable, structurally complete and internally sound."""
+    database = Path(path).resolve()
+    if not database.is_file():
+        raise DataError(f"Database file does not exist: {database}")
+
+    try:
+        with sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True) as conn:
+            result = conn.execute("PRAGMA integrity_check").fetchone()
+            if not result or result[0] != "ok":
+                detail = result[0] if result else "no integrity result"
+                raise DataError(f"Database integrity check failed: {detail}")
+
+            tables = {row[0] for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'")}
+            missing = _BACKUP_TABLES - tables
+            if missing:
+                raise DataError(
+                    "Database is missing required tables: " + ", ".join(sorted(missing)))
+
+            violations = conn.execute("PRAGMA foreign_key_check").fetchmany(1)
+            if violations:
+                raise DataError("Database contains foreign-key violations.")
+    except sqlite3.Error as exc:
+        raise DataError(f"Database could not be validated: {exc}") from exc
+
+    return True
+
+
+def backup_database(source_path, backup_path):
+    """Create an atomic, consistent SQLite snapshot without stopping writers."""
+    source = Path(source_path).resolve()
+    backup = Path(backup_path).resolve()
+    if source == backup:
+        raise DataError("The backup path must be different from the active database.")
+    if not source.is_file():
+        raise DataError(f"Database file does not exist: {source}")
+    if not backup.parent.is_dir():
+        raise DataError(f"Backup folder does not exist: {backup.parent}")
+
+    fd, temporary_path = tempfile.mkstemp(
+        prefix=f".{backup.name}.", suffix=".tmp", dir=backup.parent)
+    os.close(fd)
+    try:
+        source_uri = f"{source.as_uri()}?mode=ro"
+        with sqlite3.connect(source_uri, uri=True) as live, \
+                sqlite3.connect(temporary_path) as snapshot:
+            live.backup(snapshot)
+        validate_database(temporary_path)
+        os.replace(temporary_path, backup)
+    except (OSError, sqlite3.Error) as exc:
+        raise DataError(f"Could not create database backup: {exc}") from exc
+    finally:
+        if os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+
+    return backup
+
+
+def restore_database(backup_path, destination_path):
+    """Restore a validated backup to a new file, never replacing an existing file."""
+    backup = Path(backup_path).resolve()
+    destination = Path(destination_path).resolve()
+    if backup == destination:
+        raise DataError("The restore destination must be different from the backup.")
+    if not destination.parent.is_dir():
+        raise DataError(f"Restore folder does not exist: {destination.parent}")
+
+    validate_database(backup)
+    fd, temporary_path = tempfile.mkstemp(
+        prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent)
+    os.close(fd)
+    destination_created = False
+    try:
+        with open(backup, "rb") as source, open(temporary_path, "wb") as target:
+            while chunk := source.read(1024 * 1024):
+                target.write(chunk)
+            target.flush()
+            os.fsync(target.fileno())
+        validate_database(temporary_path)
+
+        # O_EXCL makes the no-overwrite rule hold even if another process races us.
+        destination_fd = os.open(
+            destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        destination_created = True
+        try:
+            with os.fdopen(destination_fd, "wb") as target, open(temporary_path, "rb") as source:
+                while chunk := source.read(1024 * 1024):
+                    target.write(chunk)
+                target.flush()
+                os.fsync(target.fileno())
+        except Exception:
+            if destination.exists():
+                destination.unlink()
+            destination_created = False
+            raise
+
+        validate_database(destination)
+    except FileExistsError as exc:
+        raise DataError(f"Restore destination already exists: {destination}") from exc
+    except DataError:
+        if destination_created:
+            destination.unlink(missing_ok=True)
+        raise
+    except (OSError, sqlite3.Error) as exc:
+        if destination_created:
+            destination.unlink(missing_ok=True)
+        raise DataError(f"Could not restore database copy: {exc}") from exc
+    finally:
+        if os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+
+    return destination
 
 
 def ref_for(site, bld, n):

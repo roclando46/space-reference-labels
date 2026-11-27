@@ -37,6 +37,34 @@ pip install -r requirements.txt
 python -m labels_app --port 8080
 ```
 
+## Back up and restore the database
+
+The shared database contains sites, settings, label details and print history. Make backups to a separate, access-controlled folder. The backup command uses SQLite's online backup API, so the app can keep serving label work while the snapshot is created.
+
+Create a backup (create the folder once first):
+
+```
+mkdir backups
+python -m labels_app.backup backup labels.db backups/labels-YYYY-MM-DD.db
+```
+
+If the app uses a different file, pass that path instead of `labels.db` (or the path configured in `LABELS_DB`). The command validates the completed backup before reporting success. Keep multiple dated copies rather than reusing one file.
+
+Before restoring, validate the backup:
+
+```
+python -m labels_app.backup verify backups/labels-YYYY-MM-DD.db
+```
+
+Restore it to a **new path** and validate that copy too. Restore does not overwrite an existing file:
+
+```
+python -m labels_app.backup restore-copy backups/labels-YYYY-MM-DD.db labels-restored.db
+python -m labels_app.backup verify labels-restored.db
+```
+
+To replace the live database, first stop the app so no one can write to it. Keep the current database as a separate dated file, and move any `labels.db-wal` or `labels.db-shm` sidecar files alongside it if present. Then move the validated `labels-restored.db` into the configured live database path and start the app. Verify the sites, settings and print history in the app. Do not delete the previous database until the restored app has been checked.
+
 ## Access and sign-in
 
 The app uses Clerk for sign-in. Only accounts with a **verified email address ending exactly in `@nhs.net`** can view label pages, call the API, open print jobs, or download the Excel workbook. The server checks the verified address for every protected request; hiding the sign-in page or calling an API directly does not bypass that check. Authentication credentials and passwords are handled by Clerk and are not stored in `labels.db`. The sign-in email is sent to the Replit-managed Clerk service for verification; the app does not store or log the email address. Obtain the Trust's privacy/security approval for that processing before wider sharing.
