@@ -14,3 +14,17 @@ mtime_ms = 1796032745322
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:bbd55ab8-6c20-4796-a272-dfb77bb3b263/26dca8dd-80fc-4964-85f9-3baace27a751/5fd25e9d-5839-466b-bf12-3115891c0126"
 storage_version_token = "1796032793172203"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "lyK5NZauFssTTsSH6tKWI"
+uri = "file://generated-artifacts/space-reference-labels-user-guide.pdf"
+type = "pdf"
+title = "Space Reference Labels — Staff User Guide"
+description = "Five-page PDF guide covering sign-in, choosing and previewing labels, label-only printing, reprints and undo, shared settings and Excel exports, plus the current QR reporting limitation."
+logical_id = "3e762f97-1386-4dab-aa29-4089313971ab"
+content_hash = "sha256:9f90986e82a802591ebfe29ac2477bd0ff12fa42b98c362793ab1774c651dccc"
+size = 129107
+mtime_ms = 1796037370761
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:bbd55ab8-6c20-4796-a272-dfb77bb3b263/3e762f97-1386-4dab-aa29-4089313971ab/e390c5b4-39b5-47e1-9b03-89ef00860a1d"
+storage_version_token = "1796037394251909"
+content_type = "application/pdf"
