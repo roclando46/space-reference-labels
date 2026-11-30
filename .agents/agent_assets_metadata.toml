@@ -28,3 +28,9 @@ mtime_ms = 1796037370761
 storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:bbd55ab8-6c20-4796-a272-dfb77bb3b263/3e762f97-1386-4dab-aa29-4089313971ab/e390c5b4-39b5-47e1-9b03-89ef00860a1d"
 storage_version_token = "1796037394251909"
 content_type = "application/pdf"
+
+[[outputs]]
+id = "uDuP9pkxq-P-czVttM7yE"
+uri = "file://.local/outputs/Space-Reference-Labels---Project-Overview.pptx"
+type = "slides"
+title = "Space Reference Labels — Project Overview.pptx"
