@@ -25,7 +25,7 @@ from .auth import (
     proxy_clerk_frontend_api,
     valid_origin,
 )
-from .db import MAX_SEQ, DataError, Store, join_url, ref_for
+from .db import FAULT_REPORTING_BASE_URL, MAX_SEQ, DataError, Store, join_url, ref_for
 from .excel import build_workbook
 from .label_svg import label_info, render_svg
 
@@ -368,7 +368,10 @@ def create_app(db_path=None):
     # ---------- pages ----------
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template(
+            "index.html",
+            fault_reporting_base_url=FAULT_REPORTING_BASE_URL,
+        )
 
     @app.get("/print/<int:job_id>")
     def print_page(job_id):

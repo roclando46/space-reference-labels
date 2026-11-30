@@ -8,7 +8,14 @@ from flask import request
 from openpyxl import load_workbook
 
 from labels_app import create_app
-from labels_app.db import DataError, Store, backup_database, restore_database, validate_database
+from labels_app.db import (
+    FAULT_REPORTING_BASE_URL,
+    DataError,
+    Store,
+    backup_database,
+    restore_database,
+    validate_database,
+)
 from labels_app.auth import (
     _verified_trust_email,
     allowed_origins,
@@ -243,7 +250,7 @@ def test_non_nhs_account_cannot_establish_a_session(tmp_path):
 
 def test_state_has_seed_site_and_base_url(client):
     s = client.get("/api/state").get_json()
-    assert s["settings"]["base_url"] == "https://essentia.com/"
+    assert s["settings"]["base_url"] == FAULT_REPORTING_BASE_URL
     assert s["sites"][0]["code"] == "ST" and s["sites"][0]["buildings"][0]["code"] == "050"
 
 
@@ -260,7 +267,38 @@ def test_qr_url_is_base_plus_ref(client):
     page = client.get(f"/print/{job_id}").get_data(as_text=True)
     assert "ST05000001" in page
     j = client.application.config["STORE"].job(job_id)
-    assert j["labels"][0]["url"] == "https://essentia.com/ST05000001"
+    assert j["labels"][0]["url"] == (
+        "https://essential.com/space_reference/faultreporting/ST05000001"
+    )
+
+
+def test_reporting_placeholder_can_be_selected_without_changing_existing_records(client):
+    first_job = job(client, to=1).get_json()["job_id"]
+    store = client.application.config["STORE"]
+    existing_url = store.job(first_job)["labels"][0]["url"]
+
+    saved = client.post(
+        "/api/settings",
+        json={"base_url": "https://essential.com/space_reference/faultreporting/"},
+    )
+    assert saved.status_code == 200
+    assert saved.get_json()["settings"]["base_url"] == (
+        "https://essential.com/space_reference/faultreporting/"
+    )
+
+    next_job = job(client, job="Single new", **{"from": 4, "to": 4}).get_json()["job_id"]
+    assert store.job(next_job)["labels"][0]["url"] == (
+        "https://essential.com/space_reference/faultreporting/ST05000004"
+    )
+    assert store.job(first_job)["labels"][0]["url"] == existing_url
+
+
+def test_settings_explain_the_placeholder_and_offer_explicit_switch(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="btnUseFaultReportingBase"' in html
+    assert f'data-base-url="{FAULT_REPORTING_BASE_URL}"' in html
+    assert "Placeholder only; no fault-reporting form is hosted here yet." in html
+    assert "final space reference" in html
 
 
 def test_initial_print_dialog_is_one_time_and_old_job_pages_do_not_auto_print(client):
@@ -470,7 +508,9 @@ def test_excel_export(client):
     wb = load_workbook(io.BytesIO(data))
     assert {"Settings", "Sites", "ST-050", "Print Log"} <= set(wb.sheetnames)
     ws = wb["ST-050"]
-    assert ws["A2"].value == "ST05000001" and ws["C2"].value == "https://essentia.com/ST05000001"
+    assert ws["A2"].value == "ST05000001" and ws["C2"].value == (
+        "https://essential.com/space_reference/faultreporting/ST05000001"
+    )
     assert wb["Print Log"]["H2"].value == "ST05000001"
 
 

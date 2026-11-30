@@ -136,6 +136,9 @@
       <label for="sBase">QR base URL. Every QR code is this plus the space ref.</label>
       <input id="sBase" type="url" spellcheck="false" required>
       <p class="hint" id="sBaseEx"></p>
+      <button type="button" class="link" id="btnUseFaultReportingBase"
+              data-base-url="{{ fault_reporting_base_url }}">Use future fault-reporting URL</button>
+      <p class="hint">Placeholder only; no fault-reporting form is hosted here yet. A future form should read the final space reference from this URL to prefill the report.</p>
     </div>
     <div class="row">
       <label for="sPrinter">Label printer name. Shown on every print so nobody picks My Print.</label>

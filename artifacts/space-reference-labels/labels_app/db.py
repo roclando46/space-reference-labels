@@ -32,8 +32,10 @@ CREATE TABLE IF NOT EXISTS prints (
 CREATE INDEX IF NOT EXISTS prints_label ON prints (site, bld, seq);
 """
 
+FAULT_REPORTING_BASE_URL = "https://essential.com/space_reference/faultreporting"
+
 DEFAULTS = {
-    "base_url": "https://essentia.com/",
+    "base_url": FAULT_REPORTING_BASE_URL,
     "label_printer": "",
     "max_job": "1000",
     "sizes": json.dumps([{"name": "Pharmacy 80 x 35", "w": 80, "h": 35}]),

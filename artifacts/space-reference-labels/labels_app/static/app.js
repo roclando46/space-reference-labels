@@ -409,6 +409,11 @@ async function init() {
   $("btnSettings").onclick = openSettings;
   $("setForm").onsubmit = saveSettings;
   $("sBase").oninput = baseExample;
+  $("btnUseFaultReportingBase").onclick = () => {
+    $("sBase").value = $("btnUseFaultReportingBase").dataset.baseUrl;
+    baseExample();
+    $("sBase").focus();
+  };
   $("btnAddSize").onclick = () => $("sizeRows").append(sizeRow());
   document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
 }
