@@ -18,6 +18,8 @@ body { margin: 0; background: var(--bg); }
 .card { background: var(--card); border: 1px solid var(--grey-2); border-radius: 10px; padding: 16px 18px; min-width: 0; }
 h2 { font-size: 16px; margin: 0 0 12px; color: var(--blue-ink); }
 h2.sub { margin-top: 22px; font-size: 14px; }
+.qr-report-notice { display: flex; flex-direction: column; gap: 3px; margin: 0 0 14px; padding: 10px 12px; border: 1px solid #d6a23d; border-radius: 7px; background: #fff4d6; color: #573d0a; font-size: 13px; line-height: 1.4; }
+.qr-report-notice strong { font-size: 14px; }
 .row { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; border: 0; padding: 0; min-width: 0; }
 label, legend { font-size: 13px; color: var(--grey-ink); }
 legend { padding: 0; margin-bottom: 4px; }

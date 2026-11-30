@@ -300,6 +300,9 @@ def test_reporting_placeholder_can_be_selected_without_changing_existing_records
 
 def test_settings_explain_the_placeholder_and_offer_explicit_switch(client):
     html = client.get("/").get_data(as_text=True)
+    assert "QR fault reporting is not live." in html
+    assert "This app does not accept fault reports." in html
+    assert "Scanning a label will not send a report." in html
     assert 'id="btnUseFaultReportingBase"' in html
     assert f'data-base-url="{FAULT_REPORTING_BASE_URL}"' in html
     assert "Placeholder only; no fault-reporting form is hosted here yet." in html
