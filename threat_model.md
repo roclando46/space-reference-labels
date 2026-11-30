@@ -7,7 +7,7 @@ and prints building "space reference" QR labels and keeps a print history. It st
 data in a local SQLite file (`labels.db`), renders labels as server-generated SVG,
 and exports an Excel workbook. It is served by waitress on port 5000 (Replit preview /
 external port 80). Authentication is delegated to Replit-managed Clerk; access is
-restricted server-side to verified `@nhs.net` email addresses.
+restricted server-side to an explicit allowlist of verified `@nhs.net` addresses.
 
 Users are NHS Trust staff. There is a single shared dataset with no per-user or
 per-tenant data partitioning and no role separation — every authenticated user has
@@ -27,23 +27,27 @@ full read/write access to all sites, buildings, jobs, settings and exports.
 
 - **Browser → Flask API** — every request crosses this boundary. `before_request`
   (`require_trust_access`) authenticates all paths except an explicit allowlist
-  (`/static/`, `/health`, `/login`, `/auth/session`, `/auth/logout`, Clerk proxy).
+  (`/static/`, `/health`, `/login`, `/sign-up`, `/auth/session`, `/auth/logout`, Clerk proxy).
 - **Flask → SQLite** — all queries use parameterized statements (`db.py`).
 - **Flask → Clerk** — `authenticate_request` verifies session tokens; the
   `/api/__clerk` proxy forwards only to the fixed Clerk Frontend API host.
-- **Public / Authenticated** — enforced server-side via Clerk + `@nhs.net` check.
+- **Public / Authenticated** — enforced server-side via Clerk + exact-email allowlist.
 - **No User / Admin boundary** — all authenticated users are equivalent (see below).
 
 ## Scan Anchors
 
 - Production entry points: `labels_app/app.py` (all routes), `labels_app/__main__.py`.
-- Auth enforcement: `labels_app/app.py:126` (`require_trust_access`) and
-  `labels_app/auth.py` (`authenticate_trust_user`, `valid_origin`, Clerk proxy).
+  The web artifact (`artifacts/space-reference-labels`) owns `/` and `/api`; the
+  Express `api-server` artifact owns only `/api/healthz` (non-sensitive).
+- Auth enforcement: `labels_app/app.py` (`require_trust_access`) and
+  `labels_app/auth.py` (`authenticate_trust_user`, `_verified_trust_email`,
+  `_is_allowed_user`, `valid_origin`, Clerk proxy).
 - Data layer (all parameterized): `labels_app/db.py`.
 - SVG rendering (escapes `ref`/`title`; URL only goes into QR matrix): `labels_app/label_svg.py`.
-- Excel export: `labels_app/excel.py`.
+- Excel export: `labels_app/excel.py` (writes user-influenced free text into cells;
+  no formula-injection neutralization — see new finding).
 - CLI backup/restore (operator-only, not web-reachable): `labels_app/backup.py`.
-- Dev-only: `tests/`.
+- Dev-only: `tests/`, `artifacts/mockup-sandbox` (Canvas mockup).
 
 ## Threat Categories
 
@@ -57,13 +61,15 @@ This mechanism is sound.
 
 ### Elevation of Privilege / Broken Access Control
 
-The app authorizes **any** verified `@nhs.net` mailbox — effectively any NHSmail user
-nationwide, not just this Trust's staff — and grants every authenticated user full
-read/write access to all data, settings, and exports. There is no Trust-membership
-check and no admin/user role separation. This is a documented, accepted design
-limitation (see `replit.md` and open task #15) and is tracked as a finding. Required
-guarantee: before wider sharing, access should be narrowed to the intended Trust
-population, or the data sensitivity accepted explicitly.
+Access to label data now requires the signed-in, verified `@nhs.net` address to be
+present in the server-side `TRUST_ALLOWED_EMAILS` exact allowlist
+(`_verified_trust_email` / `_is_allowed_user` in `auth.py`); registration alone and a
+verified NHSmail address alone are not sufficient, and an empty allowlist denies all
+access (fail closed). This closes the earlier "any NHSmail user nationwide" exposure.
+A residual, accepted design limitation remains: there is no admin/user role
+separation, so every approved staff member has full read/write access to all data,
+settings and exports (tracked as task #15). Required guarantee: the allowlist must be
+maintained accurately and a restart applied after revocations.
 
 ### Tampering / CSRF
 
@@ -75,16 +81,19 @@ are checked to contain the expected space ref.
 ### Injection
 
 All SQL uses parameterized queries. SVG output escapes text; user-controlled URLs are
-encoded only into the QR matrix (numeric modules), not into HTML/attributes. No shell
-or template injection paths. The Clerk proxy pins the upstream host and blocks path
-traversal, preventing SSRF.
+encoded only into the QR matrix (numeric modules), not into HTML/attributes. The
+frontend renders stored user data via `textContent`, not `innerHTML`. No shell or
+template injection paths. The Clerk proxy pins the upstream host and blocks path
+traversal, preventing SSRF. One residual weakness: the Excel export does not
+neutralize leading formula characters in user-influenced cells (spreadsheet formula
+injection; LOW, insider-constrained — see new finding).
 
 ### Information Disclosure
 
 `@nhs.net` sign-in emails are not stored or logged (only allow/deny cached). Error
 handlers return generic messages. Protected responses set `Cache-Control: no-store`.
-The main residual exposure is the over-broad authorization above, which lets any NHS
-mailbox read the Trust's print history (including staff names).
+Access is constrained to the approved staff allowlist; within that group the single
+shared dataset is fully readable (print history including staff names).
 
 ### Denial of Service
 
