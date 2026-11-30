@@ -32,6 +32,21 @@ existing `/api/healthz` endpoint so it cannot intercept the Flask APIs or Clerk
 proxy. The scaffold packages remain available for future work, not for this app's
 data.
 
+## Fault-reporting workflow
+
+The QR destination is a reserved placeholder; no fault-reporting form or intake
+route is live. Keep submissions disabled until the Trust approves the destination
+system, receiving Estates/Facilities queue, and exact retention period.
+
+When approved, the proposed minimum fields are the prefilled space reference,
+issue category, issue description, and urgency/impact. Limit report access to the
+designated Estates team; verified `@nhs.net` sign-in alone does not establish
+team membership. If email alerts are enabled, send only the reference to an
+approved queue, not report details. Follow the Trust records-retention policy
+once its exact period is confirmed. Do not add fault reports to the existing
+label SQLite database. Do not collect reporter contact details, photos, or
+patient details without separate approval.
+
 ## Access and publishing constraints
 
 Preserve Clerk sign-in, verified exact `@nhs.net` email authorization, and the
