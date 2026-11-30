@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="guide-revision" content="{{REVISION_DATE}}">
+  <title>Space Reference Labels — Staff User Guide</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    :root {
+      color-scheme: light;
+      --navy: #102a43;
+      --blue: #176b87;
+      --cyan: #e7f4f6;
+      --ink: #243b53;
+      --muted: #526777;
+      --line: #d7e2e8;
+      --paper: #fff;
+      --pale: #f4f8fa;
+      --amber: #fff4d6;
+      --amber-ink: #73510c;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; color: var(--ink); }
+    body { background: #e8eef1; font-size: 10pt; line-height: 1.4; }
+    .page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      padding: 15mm 17mm 17mm;
+      overflow: hidden;
+      background: var(--paper);
+      page-break-after: always;
+    }
+    .page:last-child { page-break-after: auto; }
+    .topline, .footer { display: flex; justify-content: space-between; align-items: center; }
+    .topline {
+      padding-bottom: 4mm;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .brand { color: var(--navy); font-weight: 800; letter-spacing: .12em; }
+    .eyebrow {
+      margin: 10mm 0 3mm;
+      color: var(--blue);
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3, p { margin-top: 0; }
+    h1 { margin-bottom: 4mm; color: var(--navy); font-size: 30pt; line-height: 1.03; letter-spacing: -.035em; }
+    h2 { margin-bottom: 2mm; color: var(--navy); font-size: 22pt; line-height: 1.1; letter-spacing: -.02em; }
+    h3 { margin-bottom: 2mm; color: var(--navy); font-size: 11pt; line-height: 1.2; }
+    p { margin-bottom: 3mm; }
+    .subtitle { max-width: 150mm; color: var(--muted); font-size: 12pt; line-height: 1.45; }
+    .intro { margin-top: 8mm; }
+    .step-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 9mm 0 7mm; }
+    .step {
+      min-height: 29mm;
+      padding: 4mm;
+      border: 1px solid var(--line);
+      border-radius: 3mm;
+      background: var(--pale);
+    }
+    .step-number { display: block; margin-bottom: 1mm; color: var(--blue); font-size: 8pt; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .step p, .card p:last-child, .notice p:last-child, .callout p:last-child { margin-bottom: 0; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+    .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+    .card {
+      padding: 4.5mm;
+      border: 1px solid var(--line);
+      border-radius: 3mm;
+      background: #fff;
+    }
+    .card.tinted { background: var(--pale); }
+    .card h3 { margin-bottom: 2mm; }
+    .card p, .card li { font-size: 9pt; }
+    .notice {
+      margin-top: 5mm;
+      padding: 4mm 5mm;
+      border-left: 1.5mm solid #d39a20;
+      border-radius: 1mm 3mm 3mm 1mm;
+      background: var(--amber);
+      color: var(--amber-ink);
+    }
+    .notice h3 { color: var(--amber-ink); }
+    .callout {
+      margin-top: 5mm;
+      padding: 4mm 5mm;
+      border: 1px solid #bfdee5;
+      border-radius: 3mm;
+      background: var(--cyan);
+    }
+    .section-label {
+      margin: 6mm 0 2mm;
+      color: var(--blue);
+      font-size: 8pt;
+      font-weight: 800;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .ref-example {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      margin: 3mm 0;
+      padding: 4mm;
+      border: 1px solid var(--line);
+      border-radius: 3mm;
+      background: var(--pale);
+      text-align: center;
+    }
+    .ref-example strong { display: block; color: var(--navy); font-size: 19pt; letter-spacing: .08em; }
+    .ref-example span { color: var(--muted); font-size: 8pt; }
+    .numbered { margin: 2mm 0 0; padding-left: 5mm; }
+    .numbered li { margin: 0 0 1.5mm; padding-left: 1mm; }
+    .checks { margin: 2mm 0 0; padding: 0; list-style: none; }
+    .checks li { position: relative; margin: 0 0 2mm; padding-left: 5mm; }
+    .checks li::before { position: absolute; left: 0; color: var(--blue); content: "✓"; font-weight: 800; }
+    .settings { width: 100%; border-collapse: collapse; margin-top: 2mm; }
+    .settings td { padding: 2.2mm 1mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .settings td:first-child { width: 34%; color: var(--navy); font-weight: 700; }
+    .trouble { width: 100%; border-collapse: collapse; margin-top: 5mm; }
+    .trouble th, .trouble td { padding: 3mm; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .trouble th { width: 35%; color: var(--navy); background: var(--pale); font-size: 9pt; }
+    .trouble td { font-size: 9pt; }
+    .footer {
+      position: absolute;
+      right: 17mm;
+      bottom: 8mm;
+      left: 17mm;
+      padding-top: 3mm;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 8pt;
+    }
+    .footer strong { color: var(--navy); }
+    .cover-title { margin-top: 8mm; }
+    .cover-title h1 span { display: block; color: var(--blue); }
+    .spacer { height: 2mm; }
+    @media screen {
+      .page { margin: 10mm auto; box-shadow: 0 2mm 8mm #102a4320; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="page">
+      <div class="topline"><span class="brand">SR · Space Reference Labels</span><span>Staff user guide · {{REVISION_DATE}}</span></div>
+      <div class="cover-title">
+        <p class="eyebrow">A practical guide for approved staff</p>
+        <h1>Create and print<span>space reference labels</span></h1>
+        <p class="subtitle">Choose a site and building, print a new label or range, and keep a clear record of every job.</p>
+      </div>
+      <div class="step-strip">
+        <div class="step"><span class="step-number">01 · Choose the place</span><h3>Select a site and building</h3><p>Choose both before creating labels.</p></div>
+        <div class="step"><span class="step-number">02 · Check the preview</span><h3>Confirm the details</h3><p>Check the reference, QR destination, count, and label size.</p></div>
+        <div class="step"><span class="step-number">03 · Print the labels</span><h3>Choose the right printer</h3><p>Select the label printer in your browser’s print dialog.</p></div>
+      </div>
+      <div class="two-col">
+        <div class="card tinted">
+          <h3>Who can use the app</h3>
+          <p>Sign in with a verified NHSmail address that the Trust has explicitly approved for this app. Creating an account does not grant access. If access is denied, contact your Trust app administrator.</p>
+          <p>Approved staff share the same label data and can create, print, and review jobs.</p>
+        </div>
+        <div class="notice" style="margin-top:0">
+          <h3>QR reporting notice</h3>
+          <p>The fault-reporting form is not live. The reserved QR destination is a placeholder. This app prints labels; it does not receive fault reports. Confirm the destination with your administrator before relying on a scan to report an issue.</p>
+        </div>
+      </div>
+      <div class="callout">
+        <h3>Quick reminder</h3>
+        <p>Before printing: select the correct building, check the preview, and verify the printer and paper size in the print dialog. The printed page contains the label only—not the job controls.</p>
+      </div>
+      <div class="footer"><span><strong>Space Reference Labels</strong> · Staff guide · Revision {{REVISION_DATE}}</span><span>01 / 05</span></div>
+    </section>
+
+    <section class="page">
+      <div class="topline"><span class="brand">SR · Create a print job</span><span>01 · New labels and replacements</span></div>
+      <p class="eyebrow">Start on the main page</p>
+      <h2>Create the right label job</h2>
+      <p class="subtitle">The app shows a preview and updates it as you change the site, building, print type, or size.</p>
+      <div class="two-col" style="margin-top:7mm">
+        <div class="card tinted">
+          <h3>1 · Select Site and Building</h3>
+          <p>Choose both from the lists. The page shows the next available number for that building.</p>
+          <div class="ref-example">
+            <div><strong>ST</strong><span>Site code</span></div><div><strong>050</strong><span>Building code</span></div><div><strong>00491</strong><span>Sequence</span></div>
+          </div>
+          <p>Example reference: <strong>ST05000491</strong>. Codes are joined together; sequence numbers are five digits.</p>
+        </div>
+        <div class="card">
+          <h3>2 · Choose what to print</h3>
+          <table class="settings">
+            <tr><td>Range</td><td>Enter From and To. Both ends are included.</td></tr>
+            <tr><td>Single new</td><td>Print one label, prefilled with the next available number.</td></tr>
+            <tr><td>Replacement</td><td>Enter the full existing reference to print it again.</td></tr>
+          </table>
+        </div>
+      </div>
+      <p class="section-label">Before creating the job</p>
+      <div class="three-col">
+        <div class="card"><h3>Range shortcut</h3><p><strong>Use next 100</strong> fills the next available block of up to 100 references. Your job may be smaller if the configured per-job limit is lower.</p></div>
+        <div class="card"><h3>Label format</h3><p>Select the label size that matches the roll or sheet loaded in the printer.</p></div>
+        <div class="card"><h3>Print record</h3><p>Enter your name. It is saved with the job so staff can identify who printed it.</p></div>
+      </div>
+      <div class="two-col" style="margin-top:4mm">
+        <div class="card tinted"><h3>3 · Review the Preview</h3><p>Check the reference, QR URL, label size, and label count. For a range, the preview shows the first label.</p></div>
+        <div class="card tinted"><h3>4 · Press Print</h3><p>The app checks for existing print records and opens the print-job page. Follow the printer setup on page 3.</p></div>
+      </div>
+      <div class="notice">
+        <h3>Manual QR URL</h3>
+        <p>Use only for an approved exception on a single label or replacement. The URL must include the complete space reference, and you must enter the source of the change. Replacements normally reuse the label’s saved QR URL.</p>
+      </div>
+      <div class="footer"><span><strong>Check the preview</strong> before creating the job</span><span>02 / 05</span></div>
+    </section>
+
+    <section class="page">
+      <div class="topline"><span class="brand">SR · Print and correct jobs</span><span>02 · Printer, reprint, undo</span></div>
+      <p class="eyebrow">The print-job page</p>
+      <h2>Print only the label</h2>
+      <p class="subtitle">Job details and controls stay on screen for staff. The print document contains only the label artwork.</p>
+      <div class="card tinted" style="margin-top:6mm">
+        <h3>Check the browser print dialog</h3>
+        <ul class="checks">
+          <li>Select the configured label printer—not “My Print” or another office printer.</li>
+          <li>Choose the paper size shown on the print page (width × height in millimetres).</li>
+          <li>Set margins to None and scale to 100%.</li>
+          <li>Confirm the preview shows one label per page and no job controls. If your browser adds headers or footers, turn them off.</li>
+        </ul>
+        <p style="margin-top:3mm">The app cannot choose a physical printer for you. The configured printer name is a reminder; the browser print dialog makes the actual choice.</p>
+      </div>
+      <div class="two-col" style="margin-top:5mm">
+        <div class="card">
+          <h3>If you need another copy</h3>
+          <p><strong>Reprint selected labels</strong></p>
+          <ol class="numbered">
+            <li>Open the original job from “Recent print jobs”.</li>
+            <li>Tick only the labels to reprint; use Select all or Clear if helpful.</li>
+            <li>Choose “Reprint selected labels” and enter your name.</li>
+            <li>If asked, choose whether to reprint all selected labels or skip those already printed.</li>
+          </ol>
+          <p style="margin-top:3mm">A reprint is recorded as a new job linked to the original.</p>
+        </div>
+        <div class="card">
+          <h3>If nothing printed</h3>
+          <p><strong>Undo the job</strong></p>
+          <ol class="numbered">
+            <li>Return to the job page and select “Did not print? Undo job”.</li>
+            <li>Confirm only if no labels from that job actually printed.</li>
+          </ol>
+          <p style="margin-top:3mm">Undo marks the job as not printed and makes its numbers available again. Do not undo a job if any of its labels printed.</p>
+        </div>
+      </div>
+      <div class="callout">
+        <h3>Partial print?</h3>
+        <p>If only some labels came out, do not undo the whole job. Open it, select only the missing labels, and reprint those.</p>
+      </div>
+      <div class="notice">
+        <h3>Avoid accidental duplicates</h3>
+        <p>If the app warns that a reference has already been printed, pause and review the summary. For a range, you can reprint all or skip already-printed labels. For a single reference, confirm only when a physical replacement is needed.</p>
+      </div>
+      <div class="footer"><span><strong>Print records</strong> help prevent duplicate labels</span><span>03 / 05</span></div>
+    </section>
+
+    <section class="page">
+      <div class="topline"><span class="brand">SR · Shared data and settings</span><span>03 · Locations, QR, export</span></div>
+      <p class="eyebrow">Manage the shared setup</p>
+      <h2>Sites, settings, and exports</h2>
+      <p class="subtitle">Approved staff use the same site list, label settings, and print history.</p>
+      <div class="two-col" style="margin-top:6mm">
+        <div class="card">
+          <h3>Add a location</h3>
+          <p><strong>Site and building codes</strong></p>
+          <ol class="numbered">
+            <li>Choose “Add a new site or building”.</li>
+            <li>Enter the two-letter site code and three-digit building code.</li>
+            <li>Enter the building name. For an existing site, enter its code and leave the site name blank.</li>
+            <li>Choose Add. The new building becomes selected.</li>
+          </ol>
+          <p style="margin-top:3mm">Check the codes and spelling with your local administrator before adding a location; the list is shared.</p>
+        </div>
+        <div class="card tinted">
+          <h3>Open Settings</h3>
+          <table class="settings">
+            <tr><td>QR base URL</td><td>Combined with each new space reference.</td></tr>
+            <tr><td>Printer name</td><td>Shown as a reminder on print pages.</td></tr>
+            <tr><td>Job limit</td><td>Maximum labels created in one job.</td></tr>
+            <tr><td>Label sizes</td><td>Name, width, and height in millimetres.</td></tr>
+          </table>
+          <p style="margin-top:3mm">Save changes when finished. Confirm shared changes with the team first.</p>
+        </div>
+      </div>
+      <div class="notice">
+        <h3>QR destination: check before printing</h3>
+        <p>The default base is <strong>https://essential.com/space_reference/faultreporting</strong>; the app appends the full reference, for example <strong>/ST05000491</strong>. Existing installations may have a different saved base, so check Settings and the Preview URL.</p>
+        <p style="margin-top:2mm">The fault-reporting form is not live in this app. The reserved destination is only a placeholder until the Trust approves a working form, receiving team, and retention period. This guide does not enable reporting.</p>
+      </div>
+      <div class="two-col" style="margin-top:5mm">
+        <div class="card tinted"><h3>Export to Excel</h3><p>Choose “Export to Excel” in the main-page header. The workbook includes settings, sites, sheets for site/building combinations, and the print log.</p></div>
+        <div class="card"><h3>Handle records carefully</h3><p>The print log includes staff names, times, label references, and printer details. Store and share exports only through Trust-approved locations.</p></div>
+      </div>
+      <div class="footer"><span><strong>Check QR settings</strong> before creating new labels</span><span>04 / 05</span></div>
+    </section>
+
+    <section class="page">
+      <div class="topline"><span class="brand">SR · Troubleshooting</span><span>04 · Common questions and safe use</span></div>
+      <p class="eyebrow">Quick answers</p>
+      <h2>When something does not look right</h2>
+      <p class="subtitle">Check these items before retrying a print job.</p>
+      <table class="trouble">
+        <tr><th>I cannot sign in</th><td>Use the same verified NHSmail address approved for the app. If you can register but still cannot access label data, ask the Trust app administrator to check approval.</td></tr>
+        <tr><th>No site or building</th><td>Check the selected site. If the location is genuinely missing, use “Add a new site or building” and confirm its codes first.</td></tr>
+        <tr><th>The label is the wrong size</th><td>Compare the selected label size in the preview with Settings and the paper loaded in the printer. Check paper size, margins, and 100% scale in the print dialog.</td></tr>
+        <tr><th>The QR goes somewhere unexpected</th><td>Check the saved QR base in Settings and the full URL beneath Preview. The app appends the space reference. The future fault-reporting form is not live.</td></tr>
+        <tr><th>I see an already-printed warning</th><td>Review the reference list before confirming. Choose “Skip printed ones” for a range when you only want the new labels.</td></tr>
+        <tr><th>The printer produced nothing</th><td>Undo only if none of the job printed. For a partial print, reprint only the missing labels from that job.</td></tr>
+      </table>
+      <div class="two-col" style="margin-top:7mm">
+        <div class="card tinted">
+          <h3>End-of-job check</h3>
+          <p><strong>Before leaving the printer</strong></p>
+          <ul class="checks">
+            <li>Count the physical labels against the job.</li>
+            <li>If authorized, check that a sample QR includes the correct reference. It is not a live reporting channel.</li>
+            <li>Check the print job appears in Recent print jobs.</li>
+          </ul>
+        </div>
+        <div class="card tinted">
+          <h3>Protect shared records</h3>
+          <p><strong>Sign out when finished</strong></p>
+          <p>Use Sign out on the main page or print page when finished, especially on a shared workstation. Do not share account credentials or export files outside approved Trust storage.</p>
+        </div>
+      </div>
+      <div class="callout">
+        <h3>Need help?</h3>
+        <p>Contact your Trust app administrator or local support team. Include the job number and space reference if relevant; do not send passwords or account credentials.</p>
+      </div>
+      <div class="footer"><span><strong>For Trust-approved staff</strong> · Follow local procedures · Revision {{REVISION_DATE}}</span><span>05 / 05</span></div>
+    </section>
+  </main>
+</body>
+</html>
