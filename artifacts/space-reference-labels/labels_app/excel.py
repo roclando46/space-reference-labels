@@ -47,6 +47,18 @@ def _header(ws, headers, widths):
     ws.freeze_panes = "A2"
 
 
+def _data_cell(ws, row, column, value):
+    """Keep stored text literal: openpyxl otherwise infers leading '=' as a formula.
+
+    Apply this at the export boundary, including to existing records, without
+    changing the original text or the types of numbers and dates.
+    """
+    cell = ws.cell(row, column, value)
+    if isinstance(value, str):
+        cell.data_type = "s"
+    return cell
+
+
 def build_workbook(store):
     wb = Workbook()
     st = wb.active
@@ -57,14 +69,14 @@ def build_workbook(store):
             ("Max labels per print job", s["max_job"]), ("Exported", dt.datetime.now().replace(microsecond=0))]
     for r, (k, v) in enumerate(rows, start=2):
         st.cell(r, 1, k)
-        st.cell(r, 2, v)
+        _data_cell(st, r, 2, v)
     st.cell(4 + len(rows), 1, "Label sizes").font = Font(bold=True)
     for i, h in enumerate(["Name", "Width mm", "Height mm"], start=1):
         st.cell(5 + len(rows), i, h).font = Font(bold=True)
     for r, size in enumerate(s["sizes"], start=6 + len(rows)):
-        st.cell(r, 1, size["name"])
-        st.cell(r, 2, size["w"])
-        st.cell(r, 3, size["h"])
+        _data_cell(st, r, 1, size["name"])
+        _data_cell(st, r, 2, size["w"])
+        _data_cell(st, r, 3, size["h"])
 
     si = wb.create_sheet("Sites")
     _header(si, ["Site code", "Site name", "Building code", "Building name", "Sheet name", "Last sequence used"],
@@ -76,7 +88,7 @@ def build_workbook(store):
             vals = [site["code"], site["name"], b["code"], b["name"], f"{site['code']}-{b['code']}",
                     store.last_used(site["code"], b["code"])]
             for c, v in enumerate(vals, start=1):
-                cell = si.cell(r, c, v)
+                cell = _data_cell(si, r, c, v)
                 if c in (1, 3):
                     cell.number_format = "@"
             r += 1
@@ -89,7 +101,7 @@ def build_workbook(store):
                 vals = [row["ref"], row["seq"], row["url"], row["manual_url"], row["manual_src"], row["status"],
                         row["count"], _when(row["first"]), _when(row["last"]), row["user"], row["printer"], row["notes"]]
                 for c, v in enumerate(vals, start=1):
-                    cell = ws.cell(i, c, v)
+                    cell = _data_cell(ws, i, c, v)
                     if c in (8, 9) and v:
                         cell.number_format = "dd/mm/yyyy hh:mm"
 
@@ -101,7 +113,7 @@ def build_workbook(store):
                 _when(j["undone_at"]), j["source_job_id"], ", ".join(j["label_refs"]),
                 _skipped_refs(j)]
         for c, v in enumerate(vals, start=1):
-            cell = lg.cell(i, c, v)
+            cell = _data_cell(lg, i, c, v)
             if c in (2, 15) and v:
                 cell.number_format = "dd/mm/yyyy hh:mm"
             if c == 7:

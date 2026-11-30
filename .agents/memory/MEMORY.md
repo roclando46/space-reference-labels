@@ -1,2 +1,3 @@
 - [Publishing readiness](publishing-readiness.md) — Replit probes the root URL; production authentication origins must be configured separately from preview.
 - [Python port constraints](python-port-constraints.md) — Preserve Flask, SQLite, original features, and publishing fixes when adding artifacts.
+- [Excel text testing](excel-text-testing.md) — Workbook XML round trips can normalize carriage returns; check literal string types and absence of formulas.

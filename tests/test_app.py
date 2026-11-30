@@ -532,6 +532,27 @@ def test_excel_export(client):
     assert wb["Print Log"]["H2"].value == "ST05000001"
 
 
+def test_excel_download_keeps_staff_entered_formulas_as_text(client):
+    payload = '=HYPERLINK("https://example.invalid","click")'
+    assert client.post("/api/settings", json={"label_printer": payload}).status_code == 200
+    response = job(
+        client, job="Single new", to=1, user=payload,
+        manual_url="https://example.org/ST05000001", manual_src=payload,
+    )
+    assert response.status_code == 200
+    download = client.get("/export.xlsx")
+    assert download.status_code == 200
+    wb = load_workbook(io.BytesIO(download.data), data_only=False)
+    for sheet, addresses in {
+        "Settings": ["B3"],
+        "ST-050": ["E2", "J2", "K2"],
+        "Print Log": ["C2", "D2"],
+    }.items():
+        for address in addresses:
+            assert wb[sheet][address].value == payload
+            assert wb[sheet][address].data_type == "s"
+
+
 def test_existing_partial_jobs_migrate_without_inventing_skipped_refs(tmp_path):
     db_path = tmp_path / "legacy.db"
     with sqlite3.connect(db_path) as conn:
