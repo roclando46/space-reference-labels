@@ -303,11 +303,21 @@ def test_settings_explain_the_placeholder_and_offer_explicit_switch(client):
 
 def test_initial_print_dialog_is_one_time_and_old_job_pages_do_not_auto_print(client):
     job_id = job(client, to=1).get_json()["job_id"]
-    assert "window.print()" not in client.get(f"/print/{job_id}").get_data(as_text=True)
+    assert "printLabelsOnly();" not in client.get(f"/print/{job_id}").get_data(as_text=True)
     initial_page = client.get(f"/print/{job_id}?initial=1").get_data(as_text=True)
-    assert "window.print()" in initial_page
+    assert "printLabelsOnly();" in initial_page
     revisited_page = client.get(f"/print/{job_id}?initial=1").get_data(as_text=True)
-    assert "window.print()" not in revisited_page
+    assert "printLabelsOnly();" not in revisited_page
+
+
+def test_print_job_outputs_only_label_svg_to_the_printer(client):
+    job_id = job(client).get_json()["job_id"]
+    page = client.get(f"/print/{job_id}").get_data(as_text=True)
+    assert "body > :not(.sheet)" in page
+    assert 'document.querySelectorAll(".sheet svg")' in page
+    assert 'frame.srcdoc = `<!doctype html>' in page
+    assert "Printable labels" in page
+    assert "printWindow.print();" in page
 
 
 def test_print_page_shows_setup_and_requires_explicit_undo_confirmation(client):

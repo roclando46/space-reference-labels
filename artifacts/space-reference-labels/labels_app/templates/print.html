@@ -11,9 +11,9 @@
   .sheet svg { box-shadow: 0 1px 4px rgba(0,0,0,.18); background: #fff; }
   .bar { position: sticky; top: 0; z-index: 2; }
   @media print {
+    body > :not(.sheet) { display: none !important; }
     html, body { margin: 0; padding: 0; background: #fff; }
-    .bar { display: none !important; }
-    .sheet { display: block; padding: 0; }
+    .sheet { display: block; position: fixed; inset: 0; padding: 0; }
     .sheet svg { display: block; box-shadow: none; width: {{ "%g"|format(size.w) }}mm; height: {{ "%g"|format(size.h) }}mm; page-break-after: always; break-after: page; }
     .sheet svg:last-child { page-break-after: auto; break-after: auto; }
   }
@@ -120,6 +120,45 @@
         src="{{ clerk_script_url }}" type="text/javascript"></script>
 <script src="{{ url_for('static', filename='auth_client.js') }}" defer></script>
 <script>
+  function printLabelsOnly() {
+    const frame = document.createElement("iframe");
+    frame.title = "Printable labels";
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:fixed;left:-2px;bottom:0;width:1px;height:1px;border:0;opacity:0";
+
+    const labels = Array.from(document.querySelectorAll(".sheet svg"))
+      .map((label) => label.outerHTML)
+      .join("");
+    frame.onload = () => {
+      const printWindow = frame.contentWindow;
+      if (!printWindow) {
+        frame.remove();
+        return;
+      }
+      let fallbackTimer;
+      let cleanedUp = false;
+      const cleanup = () => {
+        if (cleanedUp) return;
+        cleanedUp = true;
+        window.clearTimeout(fallbackTimer);
+        window.setTimeout(() => frame.remove(), 1000);
+      };
+      printWindow.addEventListener("afterprint", cleanup, { once: true });
+      printWindow.focus();
+      printWindow.print();
+      fallbackTimer = window.setTimeout(cleanup, 60000);
+    };
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>
+      @page { size: {{ "%g"|format(size.w) }}mm {{ "%g"|format(size.h) }}mm; margin: 0; }
+      html, body { margin: 0; padding: 0; background: #fff; }
+      svg { display: block; width: {{ "%g"|format(size.w) }}mm; height: {{ "%g"|format(size.h) }}mm;
+        page-break-after: always; break-after: page; }
+      svg:last-child { page-break-after: auto; break-after: auto; }
+    </style></head><body>${labels}</body></html>`;
+    document.body.append(frame);
+  }
+
   const undoButton = document.getElementById("undo");
   const undoDialog = document.getElementById("undoDialog");
   const confirmUndo = document.getElementById("confirmUndo");
@@ -218,7 +257,7 @@
   {% if auto_print %}
   window.addEventListener("load", () => setTimeout(() => {
     printStatus.textContent = "Opening the browser print dialog.";
-    window.print();
+    printLabelsOnly();
   }, 300));
   {% endif %}
 </script>
