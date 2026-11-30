@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "oh5Fq7BRt0uB386r3d8Cn"
+uri = "file://generated-artifacts/space-reference-labels-technical-architecture.pdf"
+type = "pdf"
+title = "Space Reference Labels — Technical Architecture"
+description = "Eight-page architecture PDF with a system diagram, access boundary, SQLite model, label/QR workflows, deployment and recovery details, and the inactive fault-reporting boundary."
+logical_id = "26dca8dd-80fc-4964-85f9-3baace27a751"
+content_hash = "sha256:cc6907b29460f9d080d34c36e4be4996601222f7cb7279afae56d9c952f60291"
+size = 232885
+mtime_ms = 1796032745322
+storage_uri = "gcs://replit-rams-assets-janeway/rams/assets/repl:bbd55ab8-6c20-4796-a272-dfb77bb3b263/26dca8dd-80fc-4964-85f9-3baace27a751/5fd25e9d-5839-466b-bf12-3115891c0126"
+storage_version_token = "1796032793172203"
+content_type = "application/pdf"
