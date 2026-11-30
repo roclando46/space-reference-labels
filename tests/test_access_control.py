@@ -70,7 +70,7 @@ def test_unapproved_sessions_cannot_read_or_modify_any_label_route(staff_client,
         "/api/jobs/1/reprint", "/api/jobs/1/undo",
     ):
         assert client.post(path, json={"base_url": "https://attacker.example/"}).status_code == 401
-    for path in ("/print/1", "/export.xlsx"):
+    for path in ("/print/1", "/export.xlsx", "/help/guide"):
         assert client.get(path).status_code == 302
     home = client.get("/")
     assert home.status_code == 200
@@ -87,7 +87,14 @@ def test_approved_staff_keep_existing_read_write_and_export_access(staff_client)
         email_addresses=[address("APPROVED@NHS.NET")]
     )
     assert client.get("/api/state").status_code == 200
-    assert b'data-auth-page="app"' in client.get("/").data
+    homepage = client.get("/")
+    assert b'data-auth-page="app"' in homepage.data
+    assert b'href="/help/guide" aria-label="Open the staff guide PDF">Help</a>' in homepage.data
+    guide = client.get("/help/guide")
+    assert guide.status_code == 200
+    assert guide.mimetype == "application/pdf"
+    assert guide.headers["Content-Disposition"] == "inline; filename=space-reference-labels-staff-guide.pdf"
+    assert guide.data.startswith(b"%PDF-")
     assert client.post("/api/settings", json={"base_url": "https://approved.example/"}).status_code == 200
     created = client.post("/api/jobs", json={
         "site": "ST", "bld": "050", "job": "Range", "from": 1, "to": 1,

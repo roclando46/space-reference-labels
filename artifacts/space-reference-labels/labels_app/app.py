@@ -11,7 +11,7 @@ import uuid
 from collections import OrderedDict, deque
 from urllib.parse import urlsplit
 
-from flask import Flask, Response, abort, g, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, g, jsonify, make_response, redirect, render_template, request, send_from_directory, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .auth import (
@@ -377,6 +377,16 @@ def create_app(db_path=None):
         return render_template(
             "index.html",
             fault_reporting_base_url=FAULT_REPORTING_BASE_URL,
+        )
+
+    @app.get("/help/guide")
+    def staff_guide():
+        return send_from_directory(
+            os.path.join(os.path.dirname(__file__), "documents"),
+            "staff-guide.pdf",
+            mimetype="application/pdf",
+            as_attachment=False,
+            download_name="space-reference-labels-staff-guide.pdf",
         )
 
     @app.get("/print/<int:job_id>")
