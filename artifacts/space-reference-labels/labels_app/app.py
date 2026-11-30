@@ -18,6 +18,7 @@ from .auth import (
     CLERK_PROXY_PATH,
     AuthUnavailable,
     allowed_origins,
+    approved_staff_emails,
     authenticate_trust_user,
     clerk_frontend_api_host,
     clerk_proxy_origin,
@@ -42,6 +43,11 @@ def create_app(db_path=None):
     app.config["STORE"] = store
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
     app.config["CLERK_SECRET_KEY"] = os.environ.get("CLERK_SECRET_KEY")
+    app.config["TRUST_ALLOWED_EMAILS"] = approved_staff_emails(
+        os.environ.get("TRUST_ALLOWED_EMAILS", "")
+    )
+    if not app.config["TRUST_ALLOWED_EMAILS"]:
+        app.logger.warning("trust_staff_allowlist_empty access_to_label_data_disabled")
     app.config["CLERK_PUBLISHABLE_KEY"] = os.environ.get("CLERK_PUBLISHABLE_KEY")
     app.config["CLERK_FAPI_HOST"] = clerk_frontend_api_host(app.config["CLERK_PUBLISHABLE_KEY"])
     app.config["CLERK_AUTHORIZED_PARTIES"] = allowed_origins()
@@ -163,7 +169,7 @@ def create_app(db_path=None):
             )
             return auth_failure(503, "Sign-in verification is temporarily unavailable.")
         if not identity:
-            return auth_failure(401, "Sign in with a verified @nhs.net account to continue.")
+            return auth_failure(401, "Sign in with an approved, verified @nhs.net account to continue.")
         g.trust_identity = identity
         return None
 
@@ -243,7 +249,7 @@ def create_app(db_path=None):
             )
             return jsonify(error="Sign-in verification is temporarily unavailable."), 503
         if not identity:
-            return jsonify(error="Only verified @nhs.net accounts can access this app."), 403
+            return jsonify(error="Access is limited to approved staff with a verified @nhs.net address. Contact the app administrator."), 403
         expires = identity.get("exp")
         try:
             max_age = min(300, int(expires) - int(time.time()))

@@ -1,5 +1,6 @@
 """Authentication helpers for the Trust-only labels application."""
 import os
+import re
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -92,33 +93,50 @@ def create_clerk_client(secret_key):
     return Clerk(bearer_auth=secret_key, timeout_ms=5000) if secret_key else None
 
 
-def _verified_trust_email(user):
+def approved_staff_emails(value):
+    """Parse operator-approved exact NHSmail addresses; never allow domain wildcards."""
+    return frozenset(
+        email
+        for item in value.split(",")
+        if (email := item.strip().casefold())
+        and re.fullmatch(r"[a-z0-9.!#$%&'+/=?^_`{|}~-]+@nhs\.net", email)
+    )
+
+
+def _verified_trust_email(user, approved_emails):
     for address in getattr(user, "email_addresses", None) or []:
         email = getattr(address, "email_address", "") or ""
         verification = getattr(address, "verification", None)
         status = getattr(verification, "status", None)
-        if email.casefold().endswith(f"@{TRUST_EMAIL_DOMAIN}") and status == "verified":
+        if (
+            email.casefold().endswith(f"@{TRUST_EMAIL_DOMAIN}")
+            and email.casefold() in approved_emails
+            and status == "verified"
+        ):
             return True
     return False
 
 
 def _is_allowed_user(app, clerk, user_id):
-    """Cache only the allow/deny result; never retain email addresses."""
+    """Cache decisions bound to the current server-side approval policy."""
+    approved_emails = app.config["TRUST_ALLOWED_EMAILS"]
+    if not approved_emails:
+        return False
     now = time.monotonic()
     cache = app.extensions["trust_email_cache"]
     lock = app.extensions["trust_email_cache_lock"]
     with lock:
         cached = cache.get(user_id)
-        if cached and cached[0] > now:
+        if cached and cached[0] > now and cached[2] == approved_emails:
             return cached[1]
 
     try:
-        allowed = _verified_trust_email(clerk.users.get(user_id=user_id))
+        allowed = _verified_trust_email(clerk.users.get(user_id=user_id), approved_emails)
     except Exception as exc:
         raise AuthUnavailable from exc
 
     with lock:
-        cache[user_id] = (now + 30, allowed)
+        cache[user_id] = (now + 30, allowed, approved_emails)
         if len(cache) > 2048:
             expired = [key for key, value in cache.items() if value[0] <= now]
             for key in expired:
@@ -133,7 +151,11 @@ def authenticate_trust_user(app, request, clerk, authorized_parties):
     if app.testing and app.config.get("AUTH_TESTING_ENABLED"):
         test_user = app.config.get("AUTH_TEST_USER")
         test_email = app.config.get("AUTH_TEST_EMAIL", "labels-test@nhs.net")
-        if not test_user or not test_email.casefold().endswith(f"@{TRUST_EMAIL_DOMAIN}"):
+        if (
+            not test_user
+            or not test_email.casefold().endswith(f"@{TRUST_EMAIL_DOMAIN}")
+            or test_email.casefold() not in app.config["TRUST_ALLOWED_EMAILS"]
+        ):
             return None
         return {
             "sub": test_user,

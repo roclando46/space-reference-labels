@@ -15,10 +15,10 @@
     <section class="auth-card" aria-labelledby="authTitle">
       <p class="auth-eyebrow">Trust staff access</p>
       <h2 id="authTitle">{{ "Create your account" if auth_mode|default('login') == "signup" else "Sign in to continue" }}</h2>
-      <p class="auth-copy">Use a verified NHSmail address ending in <strong>@nhs.net</strong>.</p>
+      <p class="auth-copy">Use an approved, verified NHSmail address ending in <strong>@nhs.net</strong>.</p>
       <p id="authStatus" class="auth-status" role="status" aria-live="polite"></p>
       <div id="clerkSignIn"></div>
-      <p class="auth-footnote">Only verified @nhs.net accounts can view label data or print history.</p>
+      <p class="auth-footnote">Access requires approval by the app administrator. Creating an account does not grant access to label data or print history.</p>
     </section>
   </main>
   <script>

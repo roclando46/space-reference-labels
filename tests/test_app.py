@@ -18,6 +18,7 @@ from labels_app.db import (
 )
 from labels_app.auth import (
     _verified_trust_email,
+    approved_staff_emails,
     allowed_origins,
     clerk_frontend_api_host,
     proxy_clerk_frontend_api,
@@ -29,7 +30,10 @@ from labels_app.label_svg import qr_matrix, render_svg
 def client(tmp_path):
     app = create_app(str(tmp_path / "t.db"))
     app.testing = True
-    app.config.update(AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user")
+    app.config.update(
+        AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user",
+        TRUST_ALLOWED_EMAILS=frozenset({"labels-test@nhs.net"}),
+    )
     return app.test_client()
 
 
@@ -158,15 +162,16 @@ def test_trust_allowlist_requires_an_exact_verified_nhs_domain():
             verification=SimpleNamespace(status=status),
         )
 
+    approved = frozenset({"staff@nhs.net"})
     assert _verified_trust_email(SimpleNamespace(
         email_addresses=[address("staff@nhs.net", "verified")]
-    ))
+    ), approved)
     assert not _verified_trust_email(SimpleNamespace(
         email_addresses=[address("staff@nhs.net.attacker.com", "verified")]
-    ))
+    ), approved)
     assert not _verified_trust_email(SimpleNamespace(
         email_addresses=[address("staff@nhs.net", "unverified")]
-    ))
+    ), approved)
 
 
 def test_authorized_origins_require_exact_https_origins():
@@ -539,7 +544,10 @@ def test_existing_partial_jobs_migrate_without_inventing_skipped_refs(tmp_path):
 
     app = create_app(str(db_path))
     app.testing = True
-    app.config.update(AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user")
+    app.config.update(
+        AUTH_TESTING_ENABLED=True, AUTH_TEST_USER="test-user",
+        TRUST_ALLOWED_EMAILS=frozenset({"labels-test@nhs.net"}),
+    )
     client = app.test_client()
     old_job = client.get("/api/jobs").get_json()["jobs"][0]
     assert old_job["skipped"] == 2

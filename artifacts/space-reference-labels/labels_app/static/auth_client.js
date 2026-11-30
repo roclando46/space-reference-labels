@@ -35,7 +35,7 @@
       const result = await response.json().catch(() => ({}));
       if (response.status === 403) {
         await Clerk.signOut();
-        throw new Error(result.error || "Only verified @nhs.net accounts can access this app.");
+        throw new Error(result.error || "Access requires an approved, verified @nhs.net account. Contact the app administrator.");
       }
       if (!response.ok) throw new Error(result.error || "Sign-in could not be verified. Try again.");
       if (loginPage) {

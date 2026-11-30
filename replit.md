@@ -49,9 +49,12 @@ patient details without separate approval.
 
 ## Access and publishing constraints
 
-Preserve Clerk sign-in, verified exact `@nhs.net` email authorization, and the
-existing same-origin production Clerk proxy. This is not NHS single sign-on or
-proof of Trust membership. Confirm the permitted scope before wider sharing.
+Preserve Clerk sign-in, verified exact `@nhs.net` email checking, the server-only
+`TRUST_ALLOWED_EMAILS` exact staff allowlist, and the existing same-origin production
+Clerk proxy. Missing/empty allowlists deny all label-data access. Registration alone
+does not grant access. The Trust must approve each listed staff member; this is not
+NHS single sign-on or automatic proof of Trust membership. Approved staff retain
+shared read/write permissions. Restart after allowlist changes to apply revocations.
 
 Credentials remain in Secrets. Production requires `CLERK_AUTHORIZED_PARTIES` with
 the exact approved HTTPS origin; the existing production setting is retained.
